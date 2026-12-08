@@ -1,0 +1,117 @@
+// src/commands/clearsys.js
+// &clearsys -> demande une confirmation (boutons directement dans le
+// container) avant de vider entièrement la liste des Systems. Action
+// irréversible.
+// Accès géré via src/utils/permissionsManager.js (défaut : System+,
+// modifiable via &change clearsys <niveau>).
+
+const {
+  ContainerBuilder,
+  TextDisplayBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+} = require("discord.js");
+const { clearSystems } = require("../utils/systemsManager");
+const { hasCommandAccess } = require("../utils/permissionsManager");
+const { backupDataFile } = require("../utils/backupManager");
+
+module.exports = {
+  name: "clearsys",
+  aliases: [],
+
+  /**
+   * @param {import("discord.js").Message} message
+   */
+  async execute(message) {
+    const authorId = message.author.id;
+    if (!hasCommandAccess("clearsys", authorId)) return;
+
+    const confirmRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId("clearsys_confirm")
+        .setLabel("Confirmer")
+        .setStyle(ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId("clearsys_cancel")
+        .setLabel("Annuler")
+        .setStyle(ButtonStyle.Secondary)
+    );
+
+    const container = new ContainerBuilder()
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          "**Cette action va vider entièrement la liste des Systems.**\nCette action est irréversible. Confirmer ?"
+        )
+      )
+      .addActionRowComponents(confirmRow);
+
+    const sent = await message.channel.send({
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
+      allowedMentions: { parse: [] },
+    });
+
+    const collector = sent.createMessageComponentCollector({
+      time: 30000,
+      max: 1,
+    });
+
+    collector.on("collect", async (interaction) => {
+      if (interaction.user.id !== authorId) {
+        return interaction.reply({
+          content: "Tu ne peux pas utiliser ces boutons.",
+          ephemeral: true,
+        });
+      }
+
+      if (interaction.customId === "clearsys_confirm") {
+        // Sauvegarde datée de systems.json AVANT toute modification, malgré
+        // la confirmation déjà demandée.
+        backupDataFile("systems.json");
+        clearSystems();
+
+        const doneContainer = new ContainerBuilder().addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            "La liste des Systems a été entièrement vidée."
+          )
+        );
+
+        await interaction.update({
+          components: [doneContainer],
+          flags: MessageFlags.IsComponentsV2,
+          allowedMentions: { parse: [] },
+        });
+      } else {
+        const cancelContainer = new ContainerBuilder().addTextDisplayComponents(
+          new TextDisplayBuilder().setContent("Suppression annulée.")
+        );
+
+        await interaction.update({
+          components: [cancelContainer],
+          flags: MessageFlags.IsComponentsV2,
+          allowedMentions: { parse: [] },
+        });
+      }
+    });
+
+    collector.on("end", async (collected) => {
+      if (collected.size > 0) return; // déjà géré dans "collect"
+      try {
+        const expiredContainer = new ContainerBuilder().addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            "Confirmation expirée, aucune suppression effectuée."
+          )
+        );
+        await sent.edit({
+          components: [expiredContainer],
+          flags: MessageFlags.IsComponentsV2,
+          allowedMentions: { parse: [] },
+        });
+      } catch {
+        // Message probablement supprimé, on ignore
+      }
+    });
+  },
+};
