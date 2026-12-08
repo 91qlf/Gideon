@@ -442,12 +442,7 @@ module.exports = {
 
     return ui.send(
       message,
-      ui.notice(
-        ICON,
-        TITLE,
-        `<@${target.id}> a été ajouté à la blacklist.`,
-        ui.field("Raison", ui.quote(reason))
-      )
+      ui.notice(ICON, TITLE, `<@${target.id}> a été ajouté à la blacklist avec la raison : ${reason}`)
     );
   },
 };
