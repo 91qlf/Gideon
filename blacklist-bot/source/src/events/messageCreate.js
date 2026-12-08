@@ -1,5 +1,10 @@
 // src/events/messageCreate.js
+//
+// Mise en forme du message d'erreur : src/utils/ui.js (style commun à tout
+// le bot). Le reste est identique.
+
 const logger = require("../utils/logger");
+const ui = require("../utils/ui");
 
 module.exports = {
   name: "messageCreate",
@@ -33,7 +38,13 @@ module.exports = {
     } catch (err) {
       logger.error(`Erreur dans la commande "${commandName}" : ${err.message}`, "COMMAND");
       console.error(err);
-      message.reply("❌ Une erreur est survenue lors de l'exécution de cette commande.").catch(() => {});
+      message
+        .reply(
+          ui.payload(ui.alert("Une erreur est survenue lors de l'exécution de cette commande."), {
+            allowedMentions: { parse: [], repliedUser: true },
+          })
+        )
+        .catch(() => {});
     }
   },
 };

@@ -12,8 +12,9 @@
 // Voir src/utils/stopblManager.js (persistance) et src/utils/duration.js
 // (parsing de la durée). Le blocage lui-même est vérifié directement dans
 // &bl, &blsys et &unbl avant toute action.
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const { ContainerBuilder, TextDisplayBuilder, MessageFlags } = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { parseDuration } = require("../utils/duration");
 const {
@@ -21,16 +22,15 @@ const {
   clearStopBl,
   getStopBlUntil,
 } = require("../utils/stopblManager");
+const ui = require("../utils/ui");
 
-function reply(message, text) {
-  const container = new ContainerBuilder().addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(text)
-  );
-  return message.channel.send({
-    components: [container],
-    flags: MessageFlags.IsComponentsV2,
-    allowedMentions: { parse: [] },
-  });
+const ICON = "stopbl";
+const TITLE = "Blocage de la blacklist";
+
+// "<date complète> · <dans X heures>"
+function untilText(until) {
+  const ts = Math.floor(until / 1000);
+  return `<t:${ts}:F> · <t:${ts}:R>`;
 }
 
 module.exports = {
@@ -49,13 +49,21 @@ module.exports = {
     // --- Aucun argument : affiche l'état actuel du blocage ---
     if (!arg) {
       const until = getStopBlUntil();
-      return reply(
+      return ui.send(
         message,
         until
-          ? `Les ajouts et retraits de la Blacklist sont actuellement bloqués (réservé aux Systems et System+) jusqu'à <t:${Math.floor(
-              until / 1000
-            )}:F> (<t:${Math.floor(until / 1000)}:R>).`
-          : "Aucun blocage n'est actuellement actif. Utilisation : `&stopbl <durée>` (ex : `&stopbl 1h`, `&stopbl 30m`)."
+          ? ui.notice(
+              ICON,
+              TITLE,
+              "Les ajouts et retraits de la Blacklist sont actuellement bloqués (réservé aux Systems et System+).",
+              ui.field("Fin du blocage", untilText(until))
+            )
+          : ui.notice(
+              ICON,
+              TITLE,
+              "Aucun blocage n'est actuellement actif.",
+              ui.field("Utilisation", "`&stopbl <durée>` · ex : `&stopbl 1h`, `&stopbl 30m`")
+            )
       );
     }
 
@@ -63,31 +71,42 @@ module.exports = {
     if (["off", "cancel", "stop", "0"].includes(arg.toLowerCase())) {
       const wasActive = getStopBlUntil() !== null;
       clearStopBl();
-      return reply(
+      return ui.send(
         message,
-        wasActive
-          ? "Le blocage des ajouts et retraits de la Blacklist a été désactivé."
-          : "Aucun blocage n'était actif."
+        ui.notice(
+          ICON,
+          TITLE,
+          wasActive
+            ? "Le blocage des ajouts et retraits de la Blacklist a été désactivé."
+            : "Aucun blocage n'était actif."
+        )
       );
     }
 
     // --- Activation avec une durée (ex : 1h, 30m, 1h30m, 2d) ---
     const durationMs = parseDuration(arg);
     if (!durationMs) {
-      return reply(
+      return ui.send(
         message,
-        "Durée invalide. Utilisation : `&stopbl <durée>` (ex : `&stopbl 1h`, `&stopbl 30m`, `&stopbl 1h30m`).\nUtilise `&stopbl off` pour désactiver un blocage en cours."
+        ui.failure(
+          ICON,
+          TITLE,
+          "Durée invalide. Utilisation : `&stopbl <durée>` (ex : `&stopbl 1h`, `&stopbl 30m`, `&stopbl 1h30m`).\nUtilise `&stopbl off` pour désactiver un blocage en cours."
+        )
       );
     }
 
     const until = Date.now() + durationMs;
     setStopBl(until, message.author.id);
 
-    return reply(
+    return ui.send(
       message,
-      `Les ajouts et retraits de la Blacklist sont désormais bloqués pour tout le monde (sauf Systems et System+) jusqu'à <t:${Math.floor(
-        until / 1000
-      )}:F> (<t:${Math.floor(until / 1000)}:R>).`
+      ui.notice(
+        ICON,
+        TITLE,
+        "Les ajouts et retraits de la Blacklist sont désormais bloqués pour tout le monde (sauf Systems et System+).",
+        ui.field("Jusqu'au", untilText(until))
+      )
     );
   },
 };

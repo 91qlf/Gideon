@@ -1,18 +1,17 @@
-# Nouveau style du bot : aperçu (en attente de validation)
+# Photos du bot et outils d'aperçu
 
-**Statut : rien n'est appliqué.** Le bot (`blacklist-bot/source/`) n'a pas été touché. Tout est
-prêt ici et sera appliqué seulement après ton « oui ».
+**La refonte est appliquée** (8 décembre 2026). Le bot de `blacklist-bot/source/` a le nouveau style
+et les emojis. `&help` s'ouvre en menu et `&clearwl` est corrigé. Ce dossier sert maintenant à
+**voir** le bot : une photo par commande avec tous ses cas, générée avec son vrai code.
 
 ## Ce qu'il y a dans ce dossier
 
 | Chemin | Contenu |
 | --- | --- |
-| `photos/` | Une photo par commande avec **tous** ses cas (réussites, refus, listes vides ou sur plusieurs pages, confirmations, absence de réponse…), plus la planche d'emojis. `&bl` a 26 cas : il est coupé en 3 photos pour rester lisible. |
+| `photos/` | Une photo par commande avec **tous** ses cas (réussites, refus, listes vides ou sur plusieurs pages, confirmations, absence de réponse…), plus la planche d'emojis. `&bl` est coupé en 3 photos pour rester lisible. |
 | `apercu.html` | Les mêmes écrans dans une page à ouvrir dans un navigateur. |
-| `emojis/` | Les 28 emojis : PNG 128×128, blancs sur fond transparent (sources SVG dans `emojis/svg/`). |
-| `proposition/src/` | Les fichiers du bot restylés, avec la même arborescence que `source/src/`. |
-| `variantes/` | 2 options : `help-menu.js` (help avec menu déroulant, comme celui de Looks) et `clearwl.js` (correction du bug de `&clearwl`). |
-| `outils/` | Les scripts qui génèrent les emojis et l'aperçu. |
+| `emojis/` | Les sources des 28 emojis : PNG 128×128 et SVG. Le bot utilise sa propre copie, dans `source/assets/emojis/`. |
+| `outils/` | Les scripts qui génèrent les emojis et les photos. |
 
 ## Les emojis
 
@@ -26,9 +25,14 @@ Les tracés viennent de [Lucide](https://lucide.dev) (licence ISC, usage libre),
 marge et le même trait que les icônes de Looks. Comme chez Looks, elles sont blanches : on les voit
 mal en thème clair.
 
-## Ce qui change, ce qui ne change pas
+Au démarrage, le bot importe tout seul les emojis manquants dans son application (Developer Portal,
+puis ton application, puis Emojis). Il ne le fait qu'une fois, et ils marchent ensuite sur tous les
+serveurs. Si un emoji ne peut pas être importé, le bot fonctionne pareil, simplement sans cette icône.
+Dans `.env`, `EMOJI_LIST`, `EMOJI_OWNER` et `EMOJI_WHITELIST` ne servent plus. Elles peuvent rester.
 
-**L'apparence change.** On reprend le style de Looks :
+## Ce que la refonte a changé
+
+**L'apparence.** Le bot reprend le style de Looks :
 
 - titre avec l'icône de la commande et une ligne grise de sous-titre ;
 - séparateurs ;
@@ -36,7 +40,14 @@ mal en thème clair.
 - champs « libellé en gras / valeur » ;
 - boutons gris avec icône. « Confirmer » reste rouge, car l'action est irréversible.
 
-**Le fonctionnement ne change pas.** Ces éléments restent identiques :
+**Deux commandes, changées à ta demande :**
+
+- `&help` affiche un accueil avec les catégories. Un menu déroulant ouvre ensuite chaque catégorie,
+  pendant 2 minutes, seulement pour la personne qui a fait `&help`.
+- `&clearwl` marche maintenant comme `&clearowner` et `&clearsys`. Avant, `clearwl.js` était une
+  copie de `help.js` et la commande ne répondait pas.
+
+**Tout le reste fonctionne comme avant :**
 
 - les conditions d'accès et les refus ;
 - les fichiers de données écrits et les sauvegardes ;
@@ -44,16 +55,8 @@ mal en thème clair.
 - les boutons (mêmes `customId`) et les délais (2 min, 30 s) ;
 - les events, les pings et les logs console.
 
-C'est vérifié automatiquement. `outils/generer.js` fait tourner le bot actuel et le bot restylé sur
-les mêmes 53 scénarios, avec un faux Discord, puis compare
-tout ce qu'ils font. Résultat : 53/53 identiques. Les 3 scénarios des variantes ne sont pas comparés,
-puisqu'elles changent volontairement le fonctionnement. Les photos et la page ne montrent que le
-nouveau style (191 écrans) : la comparaison avec le bot actuel reste dans `outils/generer.js`.
-
-Ce que les photos montrent aussi, et qui existe déjà dans le bot actuel : quand quelqu'un d'autre
-que l'auteur clique sur « Confirmer » ou « Annuler », il reçoit « Tu ne peux pas utiliser ces
-boutons », mais la confirmation ne répond plus ensuite, même pour l'auteur (le collector s'arrête au
-premier clic). Ce n'est pas corrigé ici, pour ne rien changer au fonctionnement.
+C'est vérifié avec `outils/generer.js --comparer`, sur le bot d'origine : 50 scénarios sur 55 sont
+identiques. Les 5 autres sont ceux de `&help` et `&clearwl`.
 
 **Ce qui s'affiche un peu différemment, volontairement :**
 
@@ -64,31 +67,20 @@ premier clic). Ce n'est pas corrigé ici, pour ne rien changer au fonctionnement
 - Dans le log de blacklist, les mentions de rôles passent juste au-dessus du container. Avant, elles
   étaient sur la première ligne, à l'intérieur.
 
-**Fichiers ajoutés :**
+**Ce qui existait déjà et n'a pas changé :** quand quelqu'un d'autre que l'auteur clique sur
+« Confirmer » ou « Annuler », il reçoit « Tu ne peux pas utiliser ces boutons ». Mais la confirmation
+ne répond plus ensuite, même pour l'auteur, car le collector s'arrête au premier clic. Les photos le
+montrent.
+
+**Fichiers ajoutés au bot :**
 
 - `src/utils/ui.js` contient toute la mise en forme.
 - `src/utils/emojis.js` charge les emojis.
-- `src/utils/commandTable.js` contient la liste des commandes du help. Elle a été sortie de `help.js`
-  pour être partagée avec la variante menu. Pour ajouter une commande au help, c'est désormais dans ce
-  fichier.
+- `src/utils/commandTable.js` contient la liste des commandes du help. Pour ajouter une commande au
+  help, c'est dans ce fichier.
+- `assets/emojis/` contient les 28 emojis.
 
-**Ce qui n'a pas changé du tout :** `src/commands/clearwl.js` reste la copie de `help.js` qu'il est
-aujourd'hui. `&clearwl` ne répond donc toujours pas. La correction est proposée à part, dans
-`variantes/clearwl.js`.
-
-## Pour appliquer, après ton « oui »
-
-1. Copier `proposition/src/` dans `source/src/` (remplace les fichiers du même nom).
-2. Copier `emojis/*.png` dans `source/assets/emojis/`.
-3. Optionnel : copier `variantes/help-menu.js` vers `source/src/commands/help.js`, et/ou
-   `variantes/clearwl.js` vers `source/src/commands/clearwl.js`.
-4. Redémarrer le bot.
-
-Au démarrage, le bot importe tout seul les emojis manquants dans son application (Developer Portal,
-puis ton application, puis Emojis). Il ne le fait qu'une fois, et ils marchent ensuite sur tous les
-serveurs. Si un emoji ne peut pas être importé, le bot fonctionne pareil, simplement sans cette icône.
-
-## Regénérer l'aperçu
+## Regénérer les photos
 
 Il faut Node 18 ou plus, et `discord.js` dans la même version que le bot. Lance d'abord
 `npm install` dans `source/`, puis :
@@ -101,8 +93,17 @@ NODE_PATH=../../source/node_modules node generer.js --sans-images
 Sans `--sans-images`, les photos de `photos/` sont aussi refaites. Il faut alors Playwright avec
 Chromium, plus python3 et Pillow pour compresser les images.
 
-Pour refaire les emojis, il faut Playwright et le paquet `lucide-static` :
+Deux options :
+
+- `--bot <dossier>` photographie une autre version du bot, par exemple une copie modifiée, au lieu
+  de `source/`.
+- `--comparer <dossier>` joue aussi chaque scénario sur une autre version du bot et compare tout ce
+  qu'elles font. Ça permet de vérifier qu'une modification ne change que ce qu'elle doit changer.
+
+Pour refaire les emojis, il faut Playwright et le paquet `lucide-static`. Copie ensuite les PNG
+dans le bot :
 
 ```bash
 node emojis.js <chemin>/node_modules/lucide-static/icons ../emojis
+cp ../emojis/*.png ../../source/assets/emojis/
 ```

@@ -8,13 +8,10 @@
 //
 // &stopbl bloque aussi &unbl (comme &bl et &blsys), toujours réservé aux
 // Systems et System+ en cas de blocage actif (voir src/utils/stopblManager.js).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  MessageFlags,
-  PermissionsBitField,
-} = require("discord.js");
+const { PermissionsBitField } = require("discord.js");
 const { isSystem } = require("../utils/systemsManager");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { getUserLevel, LEVELS } = require("../utils/permissionLevels");
@@ -27,6 +24,10 @@ const {
 const { closeHistoryEntry } = require("../utils/blacklistHistoryManager");
 const { resolveUser } = require("../utils/resolveUser");
 const logger = require("../utils/logger");
+const ui = require("../utils/ui");
+
+const ICON = "unbl";
+const TITLE = "Unblacklist";
 
 // Débannit userId de tous les serveurs où le bot est présent, a la
 // permission BanMembers, et où l'utilisateur est effectivement banni.
@@ -76,50 +77,40 @@ module.exports = {
     if (!target) return;
 
     if (!isBlacklisted(target.id)) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `<@${target.id}> n'est pas dans la liste des Blacklist.`
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, `<@${target.id}> n'est pas dans la liste des Blacklist.`)
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Blocage temporaire &stopbl : réservé aux Systems et System+,
     // s'applique aussi aux retraits (&unbl), pas seulement aux ajouts. ---
     if (isStopBlActive() && getUserLevel(authorId) < LEVELS.system) {
       const until = getStopBlUntil();
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
+      return ui.send(
+        message,
+        ui.failure(
+          ICON,
+          TITLE,
           `Les ajouts et retraits de la Blacklist sont temporairement bloqués. Réactivation <t:${Math.floor(
             until / 1000
           )}:R>.`
         )
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // Blacklist de type "système" (&blsys) : seul son auteur peut la
     // retirer, sauf le System+ (isSystem) qui peut toujours passer outre.
     const entry = getBlacklistEntry(target.id);
     if (entry?.type === "system" && entry.addedBy !== authorId && !isSystem(authorId)) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
+      return ui.send(
+        message,
+        ui.failure(
+          ICON,
+          TITLE,
           `<@${target.id}> est en blacklist Système. Seul <@${entry.addedBy}> (ou le System+) peut le retirer de la Blacklist.`
         )
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     removeBlacklist(target.id);
@@ -136,23 +127,16 @@ module.exports = {
     );
 
     // Le détail des débannissements reste en log console, le container
-    // n'affiche que le message de confirmation demandé.
+    // n'affiche que le message de confirmation.
     logger.info(
       `Unblacklist ${target.id} : débanni sur ${unbanned.length} serveur(s)` +
         (failed.length ? `, échec sur ${failed.length} serveur(s) (${failed.join(", ")})` : ""),
       "BLACKLIST"
     );
 
-    const container = new ContainerBuilder().addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `<@${target.id}> a été retiré de la blacklist.`
-      )
+    return ui.send(
+      message,
+      ui.notice(ICON, TITLE, `<@${target.id}> a été retiré de la blacklist.`)
     );
-
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
   },
 };

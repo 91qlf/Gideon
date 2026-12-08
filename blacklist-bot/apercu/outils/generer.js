@@ -1,16 +1,16 @@
 // blacklist-bot/apercu/outils/generer.js
-// Génère tout l'aperçu :
-//   1. prépare 3 copies du bot dans un dossier de travail temporaire :
-//        - « origine »   : blacklist-bot/source tel quel ;
-//        - « nouveau »   : source + apercu/proposition (nouveau style) ;
-//        - « variante »  : nouveau + apercu/variantes (help menu, clearwl) ;
+// Génère les photos du bot :
+//   1. copie le bot (blacklist-bot/source, ou --bot <dossier>) dans un
+//      dossier de travail temporaire ;
 //   2. joue chaque scénario (outils/scenarios.js) avec le simulateur ;
-//   3. vérifie que « nouveau » FAIT exactement la même chose que
-//      « origine » (données, bans, events, boutons, pings, logs) ;
+//   3. avec --comparer <dossier d'un autre bot> : joue aussi chaque scénario
+//      sur cet autre bot et compare tout ce qu'ils font (données, bans,
+//      events, boutons, pings, logs). Pratique pour vérifier qu'une
+//      modification ne change que ce qu'elle doit changer ;
 //   4. écrit apercu/apercu.html, et une photo PNG par commande (tous ses
-//      cas) dans apercu/photos/ (si --sans-images n'est pas passé).
+//      cas) dans apercu/photos/ (sauf avec --sans-images).
 //
-// Usage : node generer.js [--sans-images]
+// Usage : node generer.js [--sans-images] [--bot <dossier>] [--comparer <dossier>]
 // Dépendances : discord.js (même version que le bot) et playwright, via
 // NODE_PATH ou un node_modules accessible.
 
@@ -25,65 +25,61 @@ const { installClock, runScenario, compareEffects } = require("./simulateur");
 const { fixture, SCENARIOS } = require("./scenarios");
 
 const APERCU = path.join(__dirname, "..");
-const BOT_SOURCE = path.join(APERCU, "..", "source");
 const WORK = process.env.APERCU_TMP || path.join(os.tmpdir(), "apercu-blacklist-bot");
 
-function copyBot(dest) {
+function option(name) {
+  const i = process.argv.indexOf(name);
+  if (i === -1) return null;
+  const value = process.argv[i + 1];
+  if (!value || value.startsWith("--")) throw new Error(`${name} attend un dossier.`);
+  return path.resolve(value);
+}
+
+// Copie de travail d'un bot, sans node_modules, .env ni sauvegardes : le
+// simulateur y écrit ses propres données.
+function copyBot(from, dest) {
+  if (!fs.existsSync(path.join(from, "src", "commands"))) {
+    throw new Error(`${from} ne ressemble pas au bot (src/commands/ introuvable).`);
+  }
   fs.rmSync(dest, { recursive: true, force: true });
-  fs.cpSync(BOT_SOURCE, dest, {
+  fs.cpSync(from, dest, {
     recursive: true,
     filter: (src) => {
-      const rel = path.relative(BOT_SOURCE, src);
+      const rel = path.relative(from, src);
       return !/(^|[\\/])(node_modules|\.env)$/.test(rel) && !rel.startsWith(path.join("src", "data", "backups"));
     },
   });
-}
-
-function prepareBuilds() {
-  const builds = {
-    origine: path.join(WORK, "origine"),
-    nouveau: path.join(WORK, "nouveau"),
-    variante: path.join(WORK, "variante"),
-  };
-
-  copyBot(builds.origine);
-
-  copyBot(builds.nouveau);
-  fs.cpSync(path.join(APERCU, "proposition", "src"), path.join(builds.nouveau, "src"), { recursive: true });
-  const emojiDir = path.join(builds.nouveau, "assets", "emojis");
-  fs.mkdirSync(emojiDir, { recursive: true });
-  for (const f of fs.readdirSync(path.join(APERCU, "emojis"))) {
-    if (f.endsWith(".png")) fs.copyFileSync(path.join(APERCU, "emojis", f), path.join(emojiDir, f));
-  }
-
-  fs.rmSync(builds.variante, { recursive: true, force: true });
-  fs.cpSync(builds.nouveau, builds.variante, { recursive: true });
-  fs.copyFileSync(path.join(APERCU, "variantes", "help-menu.js"), path.join(builds.variante, "src", "commands", "help.js"));
-  fs.copyFileSync(path.join(APERCU, "variantes", "clearwl.js"), path.join(builds.variante, "src", "commands", "clearwl.js"));
-
-  return builds;
+  return dest;
 }
 
 async function main() {
   const withImages = !process.argv.includes("--sans-images");
+  const botSource = option("--bot") || path.join(APERCU, "..", "source");
+  const reference = option("--comparer");
+
   installClock();
-  const builds = prepareBuilds();
+  const botDir = copyBot(botSource, path.join(WORK, "bot"));
+  const refDir = reference ? copyBot(reference, path.join(WORK, "comparaison")) : null;
 
   const results = [];
   for (const scenario of SCENARIOS) {
-    const buildName = scenario.build || "nouveau";
-    const run = await runScenario({ botDir: builds[buildName], fixture, scenario });
+    const run = await runScenario({ botDir, fixture, scenario });
 
     let original = null;
     let diffs = null;
-    if (buildName === "nouveau") {
-      original = await runScenario({ botDir: builds.origine, fixture, scenario });
-      diffs = compareEffects(original.effects, run.effects);
+    if (refDir) {
+      try {
+        original = await runScenario({ botDir: refDir, fixture, scenario });
+        diffs = compareEffects(original.effects, run.effects);
+      } catch (err) {
+        // Ex : un bouton ou un menu qui n'existe pas dans l'autre version.
+        diffs = [`impossible à jouer sur la version comparée (${err.message})`];
+      }
     }
 
-    results.push({ scenario, build: buildName, run, original, diffs });
+    results.push({ scenario, run, original, diffs });
 
-    const status = diffs === null ? "variante" : diffs.length ? `DIFFÉRENT : ${diffs.join(", ")}` : "identique";
+    const status = diffs === null ? "ok" : diffs.length ? `DIFFÉRENT : ${diffs.join(", ")}` : "identique";
     const warn = [...run.effects.errors, ...run.effects.warnings];
     console.log(`${scenario.id.padEnd(24)} ${status}${warn.length ? `  ⚠ ${warn.join(" | ")}` : ""}`);
   }
@@ -94,12 +90,14 @@ async function main() {
     JSON.stringify(results.map((r) => ({ ...r, scenario: { ...r.scenario, setup: undefined, data: undefined } })), null, 2)
   );
 
-  const compared = results.filter((r) => r.diffs !== null);
-  const same = compared.filter((r) => r.diffs.length === 0).length;
-  console.log(`\nFonctionnement identique à l'original : ${same}/${compared.length} scénarios.`);
+  if (refDir) {
+    const same = results.filter((r) => r.diffs.length === 0).length;
+    console.log(`\nFonctionnement identique à ${reference} : ${same}/${results.length} scénarios.`);
+  }
 
   const { render } = require("./rendu");
-  await render({ results, apercuDir: APERCU, workDir: WORK, withImages });
+  const emojiDir = path.join(botDir, "assets", "emojis");
+  await render({ results, apercuDir: APERCU, workDir: WORK, withImages, emojiDir });
 }
 
 main().catch((err) => {

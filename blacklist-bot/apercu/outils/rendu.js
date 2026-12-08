@@ -537,7 +537,7 @@ h2.sec-title .emoji{width:34px;height:34px}
 
 function emojiSection() {
   const groups = [...new Set(EMOJIS.map((e) => e.group))];
-  let html = `<section id="emojis"><h2 class="sec-title">Les emojis</h2><p class="sec-desc">${EMOJIS.length} emojis (PNG 128×128, blanc sur fond transparent) dans <code>apercu/emojis/</code>. Chaque icône est montrée en grand, puis aux tailles réelles de Discord : dans un titre, dans le texte, sur un bouton.</p>`;
+  let html = `<section id="emojis"><h2 class="sec-title">Les emojis</h2><p class="sec-desc">${EMOJIS.length} emojis (PNG 128×128, blanc sur fond transparent) dans <code>source/assets/emojis/</code>. Chaque icône est montrée en grand, puis aux tailles réelles de Discord : dans un titre, dans le texte, sur un bouton.</p>`;
   html += `<div id="planche-emojis">`;
   for (const g of groups) {
     html += `<div class="egroup">${esc(g)}</div><div class="egrid">`;
@@ -560,13 +560,9 @@ function emojiSection() {
   return html;
 }
 
-// L'aperçu ne montre que le nouveau style : un scénario « preview: false »
-// sert seulement à la vérification (comparaison avec le bot actuel).
+// Un scénario « preview: false » sert seulement à la vérification
+// (--comparer) : il n'est montré ni dans la page ni sur les photos.
 const shown = (r) => r.scenario.preview !== false;
-
-function badge(r) {
-  return r.diffs === null ? `<span class="badge var">Option (à valider)</span>` : "";
-}
 
 function page(allResults, emojiDir) {
   const results = allResults.filter(shown);
@@ -574,14 +570,13 @@ function page(allResults, emojiDir) {
   const warnings = results.flatMap((r) => [...r.run.effects.errors, ...r.run.effects.warnings].map((w) => `${r.scenario.id} : ${w}`));
 
   let body = `<div class="page"><div class="top">`;
-  body += `<span class="pill wait">En attente de ta validation</span>`;
-  body += `<h1>Nouveau style du bot · aperçu</h1>`;
+  body += `<h1>Bot Blacklist · toutes les commandes</h1>`;
   body +=
-    `<p>Tout ce que tu vois ici est généré en faisant tourner le <b>vrai code</b> du bot restylé sur un faux Discord, avec des pseudos et des ID inventés. ` +
-    `Seul l'affichage change, le fonctionnement reste le même. Rien n'est appliqué au bot tant que tu n'as pas dit <b>oui</b>.</p>`;
+    `<p>Tout ce que tu vois ici est généré en faisant tourner le <b>vrai code</b> du bot (<code>blacklist-bot/source/</code>) ` +
+    `sur un faux Discord, avec des pseudos et des ID inventés.</p>`;
   body += `<div class="stats">`;
   body += `<div class="stat"><b>${EMOJIS.length}</b><span>emojis</span></div>`;
-  body += `<div class="stat"><b>${COMMANDS.filter((c) => c.id !== "erreur" && !c.variant).length}</b><span>commandes + l'erreur générique</span></div>`;
+  body += `<div class="stat"><b>${COMMANDS.filter((c) => c.id !== "erreur").length}</b><span>commandes + l'erreur générique</span></div>`;
   body += `<div class="stat"><b>${frames}</b><span>écrans, tous les cas compris</span></div>`;
   body += `</div>`;
   if (warnings.length) body += `<div class="note"><b>Avertissements :</b><br>${warnings.map(esc).join("<br>")}</div>`;
@@ -598,7 +593,7 @@ function page(allResults, emojiDir) {
     for (const r of rs) {
       body +=
         `<div class="scenario" id="sc-${r.scenario.id}"><div class="sc-head"><div><div class="sc-title">${esc(r.scenario.title)}</div>` +
-        `<p class="sc-desc">${esc(r.scenario.description)}</p></div>${badge(r)}</div>` +
+        `<p class="sc-desc">${esc(r.scenario.description)}</p></div></div>` +
         framesHtml(r.run.frames) +
         `</div>`;
     }
@@ -608,7 +603,7 @@ function page(allResults, emojiDir) {
 
   return (
     `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>Aperçu du nouveau style · bot Blacklist</title><style>${css(emojiDir)}</style></head><body>${body}</body></html>`
+    `<title>Bot Blacklist · toutes les commandes</title><style>${css(emojiDir)}</style></head><body>${body}</body></html>`
   );
 }
 
@@ -639,7 +634,7 @@ function photoSection(cmd, results) {
       n++;
       const group =
         i === 0
-          ? `<div class="grp"><span>${esc(r.scenario.title)}</span>${badge(r)}</div>` +
+          ? `<div class="grp"><span>${esc(r.scenario.title)}</span></div>` +
             `<div class="grp-d">${esc(r.scenario.description)}</div>`
           : "";
       cards +=
@@ -650,8 +645,6 @@ function photoSection(cmd, results) {
 
   const pills = [`<span class="pill plain">${n} cas</span>`];
   if (cmd.access) pills.push(`<span class="pill plain">${esc(accessText(cmd))}</span>`);
-  if (rs.some((r) => r.diffs !== null)) pills.push(`<span class="pill wait">En attente de ta validation</span>`);
-  if (rs.some((r) => r.diffs === null)) pills.push(`<span class="pill var">Option à valider</span>`);
 
   return (
     `<section class="photo" id="ph-${cmd.id}">` +
@@ -659,7 +652,7 @@ function photoSection(cmd, results) {
     `<div class="ph-desc">${esc(cmd.desc)}</div></div></header>` +
     `<div class="ph-pills">${pills.join("")}</div>` +
     `<div class="cases">${cards}</div>` +
-    `<footer class="ph-foot">Nouveau style, en attente de ta validation · rendu avec le vrai code du bot restylé · pseudos et ID fictifs</footer>` +
+    `<footer class="ph-foot">Bot Blacklist · rendu avec le vrai code du bot · pseudos et ID fictifs</footer>` +
     `</section>`
   );
 }
@@ -767,8 +760,8 @@ async function layoutPhoto(pageObj, id) {
   );
 }
 
-async function render({ results, apercuDir, workDir, withImages }) {
-  const emojiDir = path.join(apercuDir, "emojis");
+// emojiDir : les PNG des emojis du bot rendu (son dossier assets/emojis/).
+async function render({ results, apercuDir, workDir, withImages, emojiDir = path.join(apercuDir, "emojis") }) {
   const htmlPath = path.join(apercuDir, "apercu.html");
   fs.writeFileSync(htmlPath, page(results, emojiDir));
   console.log(`Page écrite : ${htmlPath}`);

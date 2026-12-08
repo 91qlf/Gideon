@@ -4,18 +4,16 @@
 // irréversible.
 // Accès géré via src/utils/permissionsManager.js (défaut : System+,
 // modifiable via &change clearowner <niveau>).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-} = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { clearOwners } = require("../utils/ownersManager");
 const { backupDataFile } = require("../utils/backupManager");
+const ui = require("../utils/ui");
+
+const ICON = "clearowner";
+const TITLE = "Vider les Owners";
 
 module.exports = {
   name: "clearowner",
@@ -28,30 +26,16 @@ module.exports = {
     const authorId = message.author.id;
     if (!hasCommandAccess("clearowner", authorId)) return;
 
-    const confirmRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId("clearowner_confirm")
-        .setLabel("Confirmer")
-        .setStyle(ButtonStyle.Danger),
-      new ButtonBuilder()
-        .setCustomId("clearowner_cancel")
-        .setLabel("Annuler")
-        .setStyle(ButtonStyle.Secondary)
+    const container = ui.panel(ICON, TITLE, "Action irréversible · confirmation valable 30 secondes");
+    ui.separator(container);
+    ui.addText(
+      container,
+      ui.quote("Cette action va vider **entièrement** la liste des Owners."),
+      "Confirmer ?"
     );
+    container.addActionRowComponents(ui.confirmRow("clearowner"));
 
-    const container = new ContainerBuilder()
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          "**Cette action va vider entièrement la liste des Owners.**\nCette action est irréversible. Confirmer ?"
-        )
-      )
-      .addActionRowComponents(confirmRow);
-
-    const sent = await message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
+    const sent = await ui.send(message, container);
 
     const collector = sent.createMessageComponentCollector({
       time: 30000,
@@ -60,10 +44,7 @@ module.exports = {
 
     collector.on("collect", async (interaction) => {
       if (interaction.user.id !== authorId) {
-        return interaction.reply({
-          content: "Tu ne peux pas utiliser ces boutons.",
-          ephemeral: true,
-        });
+        return ui.notYours(interaction);
       }
 
       if (interaction.customId === "clearowner_confirm") {
@@ -72,43 +53,24 @@ module.exports = {
         backupDataFile("owners.json");
         clearOwners();
 
-        const doneContainer = new ContainerBuilder().addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            "La liste des Owners a été entièrement vidée."
-          )
+        await interaction.update(
+          ui.payload(ui.notice(ICON, TITLE, "La liste des Owners a été entièrement vidée."))
         );
-
-        await interaction.update({
-          components: [doneContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
       } else {
-        const cancelContainer = new ContainerBuilder().addTextDisplayComponents(
-          new TextDisplayBuilder().setContent("Suppression annulée.")
+        await interaction.update(
+          ui.payload(ui.notice(ICON, TITLE, "Suppression annulée."))
         );
-
-        await interaction.update({
-          components: [cancelContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
       }
     });
 
     collector.on("end", async (collected) => {
       if (collected.size > 0) return; // déjà géré dans "collect"
       try {
-        const expiredContainer = new ContainerBuilder().addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            "Confirmation expirée, aucune suppression effectuée."
+        await sent.edit(
+          ui.payload(
+            ui.notice(ICON, TITLE, "Confirmation expirée, aucune suppression effectuée.")
           )
         );
-        await sent.edit({
-          components: [expiredContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
       } catch {
         // Message probablement supprimé, on ignore
       }

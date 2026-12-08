@@ -9,17 +9,16 @@
 // Accès géré via src/utils/permissionsManager.js (défaut : System,
 // modifiable via &change blstats <niveau> — le System+ y a donc toujours
 // accès également).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  MessageFlags,
-} = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { getBlacklist } = require("../utils/blacklistManager");
 const { getHistory } = require("../utils/blacklistHistoryManager");
+const ui = require("../utils/ui");
 
+const ICON = "blstats";
+const TITLE = "Statistiques";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
 const TOP_COUNT = 5;
@@ -61,39 +60,25 @@ module.exports = {
 
     const topContent = top.length
       ? top
-          .map(([id, count], i) => `**${i + 1}.** <@${id}> - ${count} ajout(s)`)
+          .map(([id, count], i) => `\`${i + 1}\` <@${id}> · ${count} ajout(s)`)
           .join("\n")
-      : "*Aucune donnée.*";
+      : ui.quote("Aucune donnée.");
 
-    const container = new ContainerBuilder();
+    const container = ui.panel(ICON, TITLE, "Blacklist active et historique complet");
+    ui.separator(container);
 
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent("# Statistiques de la Blacklist")
+    ui.addText(
+      container,
+      ui.field("Total actif", `${active.length} (classique : ${activeClassic} · système : ${activeSystem})`),
+      ui.field("Ajouts sur 24 h", `${last24h}`),
+      ui.field("Ajouts sur 7 jours", `${last7d}`),
+      ui.field("Total d'ajouts enregistrés", `${history.length}`)
     );
 
-    container.addSeparatorComponents(new SeparatorBuilder());
+    ui.separator(container);
 
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `**Total actif :** ${active.length} (Classique : ${activeClassic} - Système : ${activeSystem})\n` +
-          `**Ajouts sur 24h :** ${last24h}\n` +
-          `**Ajouts sur 7 jours :** ${last7d}\n` +
-          `**Total d'ajouts enregistrés (historique) :** ${history.length}`
-      )
-    );
+    ui.addText(container, ui.field(`Top ${TOP_COUNT} des ajouteurs`, topContent));
 
-    container.addSeparatorComponents(new SeparatorBuilder());
-
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `**Top ${TOP_COUNT} ajouteurs (historique complet) :**\n${topContent}`
-      )
-    );
-
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
+    return ui.send(message, container);
   },
 };

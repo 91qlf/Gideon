@@ -16,13 +16,10 @@
 // src/utils/rateLimiter.js, même quota BL_RATE_LIMIT_MAX / heure). Un ajout
 // via &bl ou &blsys consomme le même quota horaire ; le System+ (OWNER_ID)
 // n'est jamais limité.
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  MessageFlags,
-  PermissionsBitField,
-} = require("discord.js");
+const { PermissionsBitField } = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { getUserLevel, LEVELS } = require("../utils/permissionLevels");
 const { isStopBlActive, getStopBlUntil } = require("../utils/stopblManager");
@@ -32,6 +29,10 @@ const { getBlacklist, addBlacklist } = require("../utils/blacklistManager");
 const { addHistoryEntry } = require("../utils/blacklistHistoryManager");
 const { resolveUser } = require("../utils/resolveUser");
 const logger = require("../utils/logger");
+const ui = require("../utils/ui");
+
+const ICON = "blsys";
+const TITLE = "Blacklist système";
 
 // Même quota que &bl (voir src/commands/blacklist.js) : compteur partagé.
 const BL_RATE_LIMIT_MAX = parseInt(process.env.BL_RATE_LIMIT_MAX, 10) || 5;
@@ -95,60 +96,40 @@ module.exports = {
 
     // --- La cible trouvée est un bot : refus explicite ---
     if (isBot) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          "Les bots ne peuvent pas être ajoutés à la liste des Blacklist."
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, "Les bots ne peuvent pas être ajoutés à la liste des Blacklist.")
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Aucune cible valide : rappel d'utilisation (la liste complète
     // reste consultable via &bl, qui inclut aussi les blacklists système) ---
     if (!target) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
+      return ui.send(
+        message,
+        ui.notice(
+          ICON,
+          TITLE,
           "Utilisation : `&blsys @utilisateur <raison>` ou `&blsys <id> <raison>`."
         )
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Impossible de se blacklist soi-même (classique ou système) ---
     if (target.id === authorId) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          "Tu ne peux pas t'ajouter toi-même à la Blacklist."
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, "Tu ne peux pas t'ajouter toi-même à la Blacklist.")
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Un System+ (OWNER_ID) ne peut jamais être blacklist, même par un
     // autre System+ (cas possible depuis que OWNER_ID accepte plusieurs ID). ---
     if (isSystem(target.id)) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `<@${target.id}> est System+ et ne peut pas être blacklist.`
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, `<@${target.id}> est System+ et ne peut pas être blacklist.`)
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Protection du staff : un Owner ou un System (au sens de
@@ -156,16 +137,14 @@ module.exports = {
     // ou System. Seul le System+ (OWNER_ID) peut blacklist n'importe qui,
     // quel que soit son niveau, et ce peu importe &bl ou &blsys. ---
     if (!isSystem(authorId) && getUserLevel(target.id) >= LEVELS.whitelist) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
+      return ui.send(
+        message,
+        ui.failure(
+          ICON,
+          TITLE,
           `<@${target.id}> fait partie du staff (Whitelist, Owner ou System) et ne peut pas être blacklist. Seul le System+ peut le faire.`
         )
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Une cible valide : ajout (+ ban) avec le type "système" ---
@@ -173,33 +152,29 @@ module.exports = {
     const alreadyBlacklisted = blacklistEntries.some((e) => e.id === target.id);
 
     if (alreadyBlacklisted) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
+      return ui.send(
+        message,
+        ui.failure(
+          ICON,
+          TITLE,
           `<@${target.id}> est déjà dans la liste des Blacklist. Utilise \`&unbl\` pour le retirer.`
         )
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Blocage temporaire &stopbl : réservé aux Systems et System+ ---
     if (isStopBlActive() && getUserLevel(authorId) < LEVELS.system) {
       const until = getStopBlUntil();
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
+      return ui.send(
+        message,
+        ui.failure(
+          ICON,
+          TITLE,
           `Les ajouts à la Blacklist sont temporairement bloqués (réservé aux Systems et System+). Réactivation <t:${Math.floor(
             until / 1000
           )}:R>.`
         )
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Limite de débit : X &bl (+ &blsys) par heure, sauf pour le
@@ -213,18 +188,16 @@ module.exports = {
         BL_RATE_LIMIT_WINDOW_MS
       );
       if (!allowed) {
-        const container = new ContainerBuilder().addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
+        return ui.send(
+          message,
+          ui.failure(
+            ICON,
+            TITLE,
             `Tu as atteint la limite de ${BL_RATE_LIMIT_MAX} ajouts à la Blacklist par heure (&bl + &blsys cumulés). Réessaie <t:${Math.floor(
               resetAt / 1000
             )}:R>.`
           )
         );
-        return message.channel.send({
-          components: [container],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
       }
     }
 
@@ -253,7 +226,7 @@ module.exports = {
     );
 
     // Le résultat détaillé des bans reste en log console, le container
-    // n'affiche que le message de confirmation demandé.
+    // n'affiche que le message de confirmation.
     logger.info(
       `Blacklist système ${target.id} : banni sur ${banned.length} serveur(s)` +
         (failed.length ? `, échec sur ${failed.length} serveur(s) (${failed.join(", ")})` : ""),
@@ -271,16 +244,14 @@ module.exports = {
       failedCount: failed.length,
     });
 
-    const content = `<@${target.id}> a été ajouté à la blacklist avec la raison : ${reason}`;
-
-    const container = new ContainerBuilder().addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(content)
+    return ui.send(
+      message,
+      ui.notice(
+        ICON,
+        TITLE,
+        `<@${target.id}> a été ajouté à la blacklist.`,
+        ui.field("Raison", ui.quote(reason))
+      )
     );
-
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
   },
 };

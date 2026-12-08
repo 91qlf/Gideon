@@ -14,8 +14,9 @@
 // permissionsManager.js) : impossible de reconfigurer son niveau via
 // &change, ni d'accorder via &setperm l'accès à change / permreset /
 // setperm elles-mêmes (sécurité anti-enfermement).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const { ContainerBuilder, TextDisplayBuilder, MessageFlags } = require("discord.js");
 const { isSystem } = require("../utils/systemsManager");
 const { DEFAULT_LEVELS, LOCKED_COMMANDS } = require("../utils/permissionsManager");
 const {
@@ -25,17 +26,10 @@ const {
   revokeUserPermission,
 } = require("../utils/userPermissionsManager");
 const { resolveUser } = require("../utils/resolveUser");
+const ui = require("../utils/ui");
 
-function reply(message, text) {
-  const container = new ContainerBuilder().addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(text)
-  );
-  return message.channel.send({
-    components: [container],
-    flags: MessageFlags.IsComponentsV2,
-    allowedMentions: { parse: [] },
-  });
-}
+const ICON = "setperm";
+const TITLE = "Permissions individuelles";
 
 module.exports = {
   name: "setperm",
@@ -51,25 +45,33 @@ module.exports = {
     const [rawCommand] = args;
 
     if (!rawCommand) {
-      return reply(
+      return ui.send(
         message,
-        "Utilisation : `&setperm <commande> @utilisateur`\n" +
-          "Ex : `&setperm bl @user` (bascule l'accès individuel à `&bl` pour cette personne).\n" +
-          "`&setperm <commande>` seul affiche la liste des permissions individuelles pour cette commande."
+        ui.notice(
+          ICON,
+          TITLE,
+          "Utilisation : `&setperm <commande> @utilisateur`",
+          "-# Ex : `&setperm bl @user` (bascule l'accès individuel à `&bl` pour cette personne).",
+          "-# `&setperm <commande>` seul affiche la liste des permissions individuelles pour cette commande."
+        )
       );
     }
 
     const commandName = rawCommand.toLowerCase();
 
     if (LOCKED_COMMANDS.has(commandName)) {
-      return reply(
+      return ui.send(
         message,
-        `La commande \`${commandName}\` ne peut pas recevoir de permission individuelle (verrouillée en System+).`
+        ui.failure(
+          ICON,
+          TITLE,
+          `La commande \`${commandName}\` ne peut pas recevoir de permission individuelle (verrouillée en System+).`
+        )
       );
     }
 
     if (!(commandName in DEFAULT_LEVELS)) {
-      return reply(message, `Commande inconnue : \`${commandName}\`.`);
+      return ui.send(message, ui.failure(ICON, TITLE, `Commande inconnue : \`${commandName}\`.`));
     }
 
     // --- Aucune cible : affiche la liste des permissions individuelles
@@ -77,42 +79,64 @@ module.exports = {
     const targetArgs = args.slice(1);
     if (!targetArgs.length && !message.mentions.users.size) {
       const users = getUsersForCommand(commandName);
-      const list = users.length
-        ? users.map((id) => `<@${id}> - \`${id}\``).join("\n")
-        : "*Aucune permission individuelle accordée pour cette commande.*";
 
-      return reply(
-        message,
-        `**Permissions individuelles pour \`&${commandName}\` :**\n${list}`
+      const container = ui.panel(
+        ICON,
+        TITLE,
+        `\`&${commandName}\` · ${ui.plural(users.length, "personne")}`
       );
+      ui.separator(container);
+      ui.addText(
+        container,
+        users.length
+          ? users.map((id) => `<@${id}> · \`${id}\``).join("\n")
+          : ui.quote("Aucune permission individuelle accordée pour cette commande.")
+      );
+
+      return ui.send(message, container);
     }
 
     const { user: target, isBot } = await resolveUser(message, targetArgs);
 
     if (isBot) {
-      return reply(message, "Les bots ne peuvent pas recevoir de permission individuelle.");
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, "Les bots ne peuvent pas recevoir de permission individuelle.")
+      );
     }
 
     if (!target) {
-      return reply(
+      return ui.send(
         message,
-        "Utilisation : `&setperm <commande> @utilisateur` ou `&setperm <commande> <id>`."
+        ui.notice(
+          ICON,
+          TITLE,
+          "Utilisation : `&setperm <commande> @utilisateur` ou `&setperm <commande> <id>`."
+        )
       );
     }
 
     // --- Bascule : accorde si absent, retire si déjà présent ---
     if (hasUserPermission(commandName, target.id)) {
       revokeUserPermission(commandName, target.id);
-      return reply(
+      return ui.send(
         message,
-        `La permission individuelle sur \`&${commandName}\` a été **retirée** à <@${target.id}>.`
+        ui.notice(
+          ICON,
+          TITLE,
+          `La permission individuelle sur \`&${commandName}\` a été **retirée** à <@${target.id}>.`
+        )
       );
     }
 
     grantUserPermission(commandName, target.id);
-    return reply(
+    return ui.send(
       message,
-      `<@${target.id}> peut désormais utiliser \`&${commandName}\` en permission individuelle, peu importe son niveau.`
+      ui.notice(
+        ICON,
+        TITLE,
+        `<@${target.id}> peut désormais utiliser \`&${commandName}\` en permission individuelle, peu importe son niveau.`
+      )
     );
   },
 };

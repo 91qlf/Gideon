@@ -3,16 +3,9 @@
 // &whitelist                           -> affiche la liste des Whitelist (container paginé, 10 par page)
 // Accès géré via src/utils/permissionsManager.js (défaut : Systems et
 // Owners, modifiable via &change wl <niveau>).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-} = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const {
   getWhitelist,
@@ -20,8 +13,10 @@ const {
   removeWhitelist,
 } = require("../utils/whitelistManager");
 const { resolveUser } = require("../utils/resolveUser");
+const ui = require("../utils/ui");
 
-const EMOJI_WHITELIST = process.env.EMOJI_WHITELIST || "✅"; // Emoji custom défini dans .env (ex: <:check:123456789012345678>)
+const ICON = "wl";
+const TITLE = "Whitelist";
 const PAGE_SIZE = 10;
 
 function buildListContainer(whitelistIds, page, disableButtons = false) {
@@ -32,43 +27,24 @@ function buildListContainer(whitelistIds, page, disableButtons = false) {
     clamped * PAGE_SIZE + PAGE_SIZE
   );
 
-  const container = new ContainerBuilder();
+  const container = ui.panel(ICON, TITLE, `${ui.plural(whitelistIds.length, "membre")} dans la whitelist`);
+  ui.separator(container);
 
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`# ${EMOJI_WHITELIST} Liste des Whitelist`)
+  ui.addText(
+    container,
+    pageIds.length
+      ? pageIds.map((id) => `<@${id}> · \`${id}\``).join("\n")
+      : ui.quote("Aucun membre Whitelist pour le moment.")
   );
 
-  container.addSeparatorComponents(new SeparatorBuilder());
-
-  const listContent = pageIds.length
-    ? pageIds.map((id) => `<@${id}> - \`${id}\``).join("\n")
-    : "*Aucun membre Whitelist pour le moment.*";
-
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(listContent)
-  );
-
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      `-# Page ${clamped + 1}/${totalPages} - Entrées : ${whitelistIds.length}`
-    )
+  ui.separator(container);
+  ui.addText(
+    container,
+    `-# Page ${clamped + 1}/${totalPages} · ${ui.plural(whitelistIds.length, "entrée")}`
   );
 
   if (totalPages > 1) {
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`whitelist_prev_${clamped}`)
-        .setEmoji("⬅️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped === 0),
-      new ButtonBuilder()
-        .setCustomId(`whitelist_next_${clamped}`)
-        .setEmoji("➡️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped >= totalPages - 1)
-    );
-    container.addActionRowComponents(row);
+    container.addActionRowComponents(ui.pager("whitelist", clamped, totalPages, disableButtons));
   }
 
   return { container, totalPages, clamped };
@@ -90,16 +66,10 @@ module.exports = {
 
     // --- La cible trouvée est un bot : refus explicite ---
     if (isBot) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          "Les bots ne peuvent pas être ajoutés à la liste des Whitelist."
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, "Les bots ne peuvent pas être ajoutés à la liste des Whitelist.")
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Aucune cible valide : affichage de la liste paginée ---
@@ -107,11 +77,7 @@ module.exports = {
       const whitelistIds = getWhitelist();
       const { container, totalPages } = buildListContainer(whitelistIds, 0);
 
-      const sent = await message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
+      const sent = await ui.send(message, container);
 
       if (totalPages <= 1) return;
 
@@ -121,10 +87,7 @@ module.exports = {
 
       collector.on("collect", async (interaction) => {
         if (interaction.user.id !== authorId) {
-          return interaction.reply({
-            content: "Tu ne peux pas utiliser ces boutons.",
-            ephemeral: true,
-          });
+          return ui.notYours(interaction);
         }
 
         const [, direction, pageStr] = interaction.customId.split("_");
@@ -136,11 +99,7 @@ module.exports = {
           newPage
         );
 
-        await interaction.update({
-          components: [updatedContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
+        await interaction.update(ui.payload(updatedContainer));
       });
 
       collector.on("end", async (collected, reason) => {
@@ -155,11 +114,7 @@ module.exports = {
             lastPage,
             true
           );
-          await sent.edit({
-            components: [disabledContainer],
-            flags: MessageFlags.IsComponentsV2,
-            allowedMentions: { parse: [] },
-          });
+          await sent.edit(ui.payload(disabledContainer));
         } catch {
           // Message probablement supprimé, on ignore
         }
@@ -174,20 +129,12 @@ module.exports = {
 
     if (whitelistIds.includes(target.id)) {
       removeWhitelist(target.id);
-      content = `<@${target.id}> a été retiré de la liste des Whitelist`;
+      content = `<@${target.id}> a été retiré de la liste des Whitelist.`;
     } else {
       addWhitelist(target.id);
-      content = `<@${target.id}> a été ajouté à la liste des Whitelist`;
+      content = `<@${target.id}> a été ajouté à la liste des Whitelist.`;
     }
 
-    const container = new ContainerBuilder().addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(content)
-    );
-
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
+    return ui.send(message, ui.notice(ICON, TITLE, content));
   },
 };

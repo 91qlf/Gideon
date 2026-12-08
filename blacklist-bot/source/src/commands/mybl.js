@@ -3,38 +3,29 @@
 // l'auteur de la commande a lui-même blacklist.
 // Accès géré via src/utils/permissionsManager.js (défaut : Systems et
 // Owners, modifiable via &change mybl <niveau>).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-} = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { getBlacklist } = require("../utils/blacklistManager");
+const ui = require("../utils/ui");
 
+const ICON = "mybl";
+const TITLE = "Mes blacklists";
 const PAGE_SIZE = 10;
 
-// Formatte une entrée exactement comme demandé :
-// **Utilisateur :** <@id> (ID: id)
-// **Raison :** ...
-// **Date :** ...
-// **Auteur :** <@addedBy>
+// Une entrée : utilisateur, raison en citation, date et auteur en petit.
 function formatEntry(entry) {
   const dateStr = entry.addedAt
-    ? new Date(entry.addedAt).toLocaleString()
-    : "Inconnue";
+    ? `<t:${Math.floor(entry.addedAt / 1000)}:F>`
+    : "Date inconnue";
   const reason = entry.reason || "Aucune raison spécifiée.";
   const authorMention = entry.addedBy ? `<@${entry.addedBy}>` : "Inconnu";
 
   return (
-    `**Utilisateur :** <@${entry.id}> (ID: ${entry.id})\n` +
-    `**Raison :** ${reason}\n` +
-    `**Date :** ${dateStr}\n` +
-    `**Auteur :** ${authorMention}`
+    `<@${entry.id}> · \`${entry.id}\`\n` +
+    `${ui.quote(reason)}\n` +
+    `-# ${dateStr} · par ${authorMention}`
   );
 }
 
@@ -46,43 +37,24 @@ function buildListContainer(entries, page, disableButtons = false) {
     clamped * PAGE_SIZE + PAGE_SIZE
   );
 
-  const container = new ContainerBuilder();
+  const container = ui.panel(ICON, TITLE, "Blacklists actives que tu as ajoutées");
+  ui.separator(container);
 
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`# Liste des Blacklists`)
+  ui.addText(
+    container,
+    pageEntries.length
+      ? pageEntries.map(formatEntry).join("\n\n")
+      : ui.quote("Tu n'as blacklist personne pour le moment.")
   );
 
-  container.addSeparatorComponents(new SeparatorBuilder());
-
-  const listContent = pageEntries.length
-    ? pageEntries.map(formatEntry).join("\n\n")
-    : "*Tu n'as blacklist personne pour le moment.*";
-
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(listContent)
-  );
-
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      `-# Page ${clamped + 1}/${totalPages} - Entrées : ${entries.length}`
-    )
+  ui.separator(container);
+  ui.addText(
+    container,
+    `-# Page ${clamped + 1}/${totalPages} · ${ui.plural(entries.length, "entrée")}`
   );
 
   if (totalPages > 1) {
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`mybl_prev_${clamped}`)
-        .setEmoji("⬅️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped === 0),
-      new ButtonBuilder()
-        .setCustomId(`mybl_next_${clamped}`)
-        .setEmoji("➡️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped >= totalPages - 1)
-    );
-    container.addActionRowComponents(row);
+    container.addActionRowComponents(ui.pager("mybl", clamped, totalPages, disableButtons));
   }
 
   return { container, totalPages, clamped };
@@ -102,11 +74,7 @@ module.exports = {
     const myEntries = getBlacklist().filter((e) => e.addedBy === authorId);
     const { container, totalPages } = buildListContainer(myEntries, 0);
 
-    const sent = await message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
+    const sent = await ui.send(message, container);
 
     if (totalPages <= 1) return;
 
@@ -116,10 +84,7 @@ module.exports = {
 
     collector.on("collect", async (interaction) => {
       if (interaction.user.id !== authorId) {
-        return interaction.reply({
-          content: "Tu ne peux pas utiliser ces boutons.",
-          ephemeral: true,
-        });
+        return ui.notYours(interaction);
       }
 
       const [, direction, pageStr] = interaction.customId.split("_");
@@ -134,11 +99,7 @@ module.exports = {
         newPage
       );
 
-      await interaction.update({
-        components: [updatedContainer],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
+      await interaction.update(ui.payload(updatedContainer));
     });
 
     collector.on("end", async (collected, reason) => {
@@ -156,11 +117,7 @@ module.exports = {
           lastPage,
           true
         );
-        await sent.edit({
-          components: [disabledContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
+        await sent.edit(ui.payload(disabledContainer));
       } catch {
         // Message probablement supprimé, on ignore
       }

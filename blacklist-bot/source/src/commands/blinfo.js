@@ -5,29 +5,19 @@
 // Ne fonctionne que si la cible est effectivement dans la Blacklist.
 // Accès géré via src/utils/permissionsManager.js (défaut : Whitelist et
 // au-dessus, modifiable via &change blinfo <niveau>).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  SectionBuilder,
-  ThumbnailBuilder,
-  TextDisplayBuilder,
-  MessageFlags,
-} = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { getBlacklistEntry } = require("../utils/blacklistManager");
 const { resolveUser } = require("../utils/resolveUser");
+const ui = require("../utils/ui");
 
-// Envoie un container d'erreur simple : pas de titre, juste une ligne
-// avec l'emoji ❌ entre backticks, suivi du message.
+const ICON = "blinfo";
+const TITLE = "Fiche blacklist";
+
 function sendError(message, text) {
-  const container = new ContainerBuilder().addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`\`❌\` ${text}`)
-  );
-  return message.channel.send({
-    components: [container],
-    flags: MessageFlags.IsComponentsV2,
-    allowedMentions: { parse: [] },
-  });
+  return ui.send(message, ui.failure(ICON, TITLE, text));
 }
 
 module.exports = {
@@ -64,35 +54,26 @@ module.exports = {
       : "Inconnue";
     const reason = entry.reason || "Aucune raison spécifiée.";
 
-    const infoLines = [
-      `**Utilisateur sur la blacklist :** <@${target.id}>`,
-      `**ID :** ${target.id}`,
-      `**Tag :** ${target.username}`,
-    ];
-    if (entry.type === "system") {
-      infoLines.push("**Type :** Blacklist système");
-    }
-    infoLines.push(
-      `**Auteur :** ${authorMention}`,
-      `**Date du blacklist :** ${dateStr}`,
-      `**Raison du blacklist :** ${reason}`
+    const container = ui.panel(
+      ICON,
+      TITLE,
+      `${target.username} · ${target.id}`,
+      target.displayAvatarURL(),
+      ui.field("Utilisateur sur la blacklist", `<@${target.id}>`)
     );
+    ui.separator(container);
 
-    const section = new SectionBuilder()
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(`<:search:1579807638407876758> **Informations sur la Blacklist**`),
-        new TextDisplayBuilder().setContent(infoLines.join("\n"))
-      )
-      .setThumbnailAccessory(
-        new ThumbnailBuilder().setURL(target.displayAvatarURL())
-      );
+    const fields = [];
+    if (entry.type === "system") {
+      fields.push(ui.field("Type", "Blacklist système"));
+    }
+    fields.push(
+      ui.field("Auteur", authorMention),
+      ui.field("Date du blacklist", dateStr),
+      ui.field("Raison du blacklist", ui.quote(reason))
+    );
+    ui.addText(container, fields.join("\n"));
 
-    const container = new ContainerBuilder().addSectionComponents(section);
-
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
+    return ui.send(message, container);
   },
 };

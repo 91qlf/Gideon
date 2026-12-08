@@ -2,10 +2,12 @@
 // &permreset -> réinitialise toutes les permissions modifiées via &change
 // à leur niveau d'accès par défaut (celui d'origine du bot).
 // Réservée strictement au System+ (OWNER_ID).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const { ContainerBuilder, TextDisplayBuilder, MessageFlags } = require("discord.js");
 const { isSystem } = require("../utils/systemsManager");
 const { resetOverrides, getOverrides } = require("../utils/permissionsManager");
+const ui = require("../utils/ui");
 
 module.exports = {
   name: "permreset",
@@ -20,18 +22,15 @@ module.exports = {
     const hadOverrides = Object.keys(getOverrides()).length > 0;
     resetOverrides();
 
-    const container = new ContainerBuilder().addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
+    return ui.send(
+      message,
+      ui.notice(
+        "permreset",
+        "Reset des permissions",
         hadOverrides
           ? "Toutes les permissions des commandes ont été réinitialisées à leur niveau par défaut."
           : "Aucune permission n'était modifiée, rien à réinitialiser."
       )
     );
-
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
   },
 };

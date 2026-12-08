@@ -3,23 +3,25 @@
 // &helpimage clear   -> retire l'image configurée (retombe sur HELP_IMAGE_URL du .env, si défini)
 // &helpimage         -> affiche le lien actuellement configuré
 // Réservée strictement au System+ (OWNER_ID), comme &change et &permreset.
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot). L'image
+// est aussi affichée en aperçu sous le lien.
 
-const { ContainerBuilder, TextDisplayBuilder, MessageFlags } = require("discord.js");
 const { isSystem } = require("../utils/systemsManager");
 const { getHelpImage, setHelpImage, clearHelpImage } = require("../utils/configManager");
+const ui = require("../utils/ui");
 
-function reply(message, text) {
-  const container = new ContainerBuilder().addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(text)
-  );
-  return message.channel.send({
-    components: [container],
-    flags: MessageFlags.IsComponentsV2,
-    allowedMentions: { parse: [] },
-  });
-}
+const ICON = "helpimage";
+const TITLE = "Image du help";
 
 const URL_REGEX = /^https?:\/\/\S+$/i;
+
+// Message + lien + aperçu de l'image.
+function withPreview(text, url) {
+  const container = ui.notice(ICON, TITLE, text, url);
+  ui.gallery(container, url);
+  return container;
+}
 
 module.exports = {
   name: "helpimage",
@@ -36,28 +38,28 @@ module.exports = {
 
     if (!arg) {
       const current = getHelpImage();
-      return reply(
+      return ui.send(
         message,
         current
-          ? `L'image actuellement configurée pour \`&help\` est :\n${current}`
-          : "Aucune image n'est actuellement configurée pour `&help`."
+          ? withPreview("L'image actuellement configurée pour `&help` est :", current)
+          : ui.notice(ICON, TITLE, "Aucune image n'est actuellement configurée pour `&help`.")
       );
     }
 
     if (arg.toLowerCase() === "clear") {
       clearHelpImage();
-      return reply(message, "L'image de `&help` a été réinitialisée.");
+      return ui.send(message, ui.notice(ICON, TITLE, "L'image de `&help` a été réinitialisée."));
     }
 
     if (!URL_REGEX.test(arg)) {
-      return reply(
+      return ui.send(
         message,
-        "Utilisation : `&helpimage <lien>` ou `&helpimage clear`."
+        ui.failure(ICON, TITLE, "Utilisation : `&helpimage <lien>` ou `&helpimage clear`.")
       );
     }
 
     setHelpImage(arg);
 
-    return reply(message, `L'image de \`&help\` a été mise à jour :\n${arg}`);
+    return ui.send(message, withPreview("L'image de `&help` a été mise à jour :", arg));
   },
 };

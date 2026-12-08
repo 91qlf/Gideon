@@ -8,30 +8,25 @@
 // compris les blacklists déjà retirées.
 // Accès géré via src/utils/permissionsManager.js (défaut : Whitelist et
 // au-dessus, modifiable via &change info <niveau>).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  SectionBuilder,
-  ThumbnailBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-} = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { isBlacklisted, getBlacklistEntry } = require("../utils/blacklistManager");
 const { getUserHistory } = require("../utils/blacklistHistoryManager");
 const { resolveUser } = require("../utils/resolveUser");
+const ui = require("../utils/ui");
 
+const ICON = "info";
+const TITLE = "Historique";
 const PAGE_SIZE = 5;
 
-// Formatte une entrée d'historique : date, type, raison, auteur, statut.
+// Une entrée d'historique : date en gras + type, raison en citation, puis
+// auteur et statut en petit.
 function formatEntry(entry) {
   const addedDateStr = entry.addedAt
     ? `<t:${Math.floor(entry.addedAt / 1000)}:F>`
-    : "Inconnue";
+    : "Date inconnue";
   const type = entry.type === "system" ? "Système" : "Classique";
   const reason = entry.reason || "Aucune raison spécifiée.";
   const addedByMention = entry.addedBy ? `<@${entry.addedBy}>` : "Inconnu";
@@ -43,11 +38,9 @@ function formatEntry(entry) {
     : "Toujours actif";
 
   return (
-    `**Blacklist du :** ${addedDateStr}\n` +
-    `**Type :** ${type}\n` +
-    `**Raison :** ${reason}\n` +
-    `**Ajouté par :** ${addedByMention}\n` +
-    `**Statut :** ${statusStr}`
+    `**${addedDateStr}** · ${type}\n` +
+    `${ui.quote(reason)}\n` +
+    `-# Ajouté par ${addedByMention} · ${statusStr}`
   );
 }
 
@@ -66,49 +59,30 @@ function buildInfoContainer(target, entries, page, disableButtons = false) {
     ? `Blacklist`
     : "Non blacklist";
 
-  const section = new SectionBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# <:search:1579807638407876758> Informations sur <@${target.id}>`),
-      new TextDisplayBuilder().setContent(
-        `**ID :** ${target.id}\n**Tag :** ${target.username}\n**Statut actuel :** ${currentStatus}`
-      )
-    )
-    .setThumbnailAccessory(
-      new ThumbnailBuilder().setURL(target.displayAvatarURL())
-    );
+  const container = ui.panel(
+    ICON,
+    TITLE,
+    `${target.username} · ${target.id}`,
+    target.displayAvatarURL(),
+    `${ui.field("Utilisateur", `<@${target.id}>`)}\n${ui.field("Statut actuel", currentStatus)}`
+  );
+  ui.separator(container);
 
-  const container = new ContainerBuilder().addSectionComponents(section);
-  container.addSeparatorComponents(new SeparatorBuilder());
-
-  const listContent = pageEntries.length
-    ? pageEntries.map(formatEntry).join("\n\n")
-    : "*Aucune blacklist enregistrée pour cet utilisateur.*";
-
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(listContent)
+  ui.addText(
+    container,
+    pageEntries.length
+      ? pageEntries.map(formatEntry).join("\n\n")
+      : ui.quote("Aucune blacklist enregistrée pour cet utilisateur.")
   );
 
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      `-# Page ${clamped + 1}/${totalPages} - Entrées : ${entries.length}`
-    )
+  ui.separator(container);
+  ui.addText(
+    container,
+    `-# Page ${clamped + 1}/${totalPages} · ${ui.plural(entries.length, "entrée")}`
   );
 
   if (totalPages > 1) {
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`info_prev_${clamped}`)
-        .setEmoji("⬅️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped === 0),
-      new ButtonBuilder()
-        .setCustomId(`info_next_${clamped}`)
-        .setEmoji("➡️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped >= totalPages - 1)
-    );
-    container.addActionRowComponents(row);
+    container.addActionRowComponents(ui.pager("info", clamped, totalPages, disableButtons));
   }
 
   return { container, totalPages, clamped };
@@ -131,11 +105,7 @@ module.exports = {
     const entries = getUserHistory(target.id);
     const { container, totalPages } = buildInfoContainer(target, entries, 0);
 
-    const sent = await message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
+    const sent = await ui.send(message, container);
 
     if (totalPages <= 1) return;
 
@@ -145,10 +115,7 @@ module.exports = {
 
     collector.on("collect", async (interaction) => {
       if (interaction.user.id !== message.author.id) {
-        return interaction.reply({
-          content: "Tu ne peux pas utiliser ces boutons.",
-          ephemeral: true,
-        });
+        return ui.notYours(interaction);
       }
 
       const [, direction, pageStr] = interaction.customId.split("_");
@@ -161,11 +128,7 @@ module.exports = {
         newPage
       );
 
-      await interaction.update({
-        components: [updatedContainer],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
+      await interaction.update(ui.payload(updatedContainer));
     });
 
     collector.on("end", async (collected, reason) => {
@@ -181,11 +144,7 @@ module.exports = {
           lastPage,
           true
         );
-        await sent.edit({
-          components: [disabledContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
+        await sent.edit(ui.payload(disabledContainer));
       } catch {
         // Message probablement supprimé, on ignore
       }

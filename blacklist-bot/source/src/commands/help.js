@@ -1,152 +1,115 @@
 // src/commands/help.js
-// &help -> affiche les commandes accessibles à la personne, selon son
-// niveau d'accès (Whitelist / Owner / System / System+), en tenant compte
-// des éventuelles modifications faites via &change.
-// N'affiche RIEN (retourne silencieusement) si la personne n'a accès à
-// aucune commande du bot.
+// &help -> accueil avec les catégories de commandes accessibles à la
+// personne, puis un menu déroulant pour ouvrir chaque catégorie (façon
+// Looks). Le filtrage suit le niveau d'accès (Whitelist / Owner / System /
+// System+) et les modifications faites via &change et &setperm. Le menu
+// reste utilisable 2 minutes, uniquement par la personne qui a fait &help.
 //
-// Pour ajouter une commande à cette liste : compléter buildCommandTable()
-// ci-dessous avec son nom, sa description, et le même prédicat d'accès que
-// celui utilisé au début de son fichier (généralement hasCommandAccess).
-//
-// Configuration requise dans .env :
-//   HELP_IMAGE_URL=https://lien-vers-ton-image.png
+// Pour ajouter une commande : compléter buildCommandTable() dans
+// src/utils/commandTable.js.
 
 const {
+  ActionRowBuilder,
+  ComponentType,
   ContainerBuilder,
-  MediaGalleryBuilder,
-  MediaGalleryItemBuilder,
-  SeparatorBuilder,
-  TextDisplayBuilder,
-  MessageFlags,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
 } = require("discord.js");
-const { isSystem, getSystems, getOwnerIds } = require("../utils/systemsManager");
-const { isOwner } = require("../utils/ownersManager");
-const { isWhitelisted } = require("../utils/whitelistManager");
+const { getOwnerIds } = require("../utils/systemsManager");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { getUserLevel, levelLabel } = require("../utils/permissionLevels");
 const { getHelpImage } = require("../utils/configManager");
+const { CATEGORIES, buildCommandTable } = require("../utils/commandTable");
+const { emoji, emojiData } = require("../utils/emojis");
+const ui = require("../utils/ui");
 
-function hasAnyAccess(userId) {
-  return (
-    isSystem(userId) ||
-    getSystems().includes(userId) ||
-    isOwner(userId) ||
-    isWhitelisted(userId)
-  );
+const MENU_ID = "help_menu";
+const HOME = "accueil";
+
+// Icône de chaque catégorie dans le menu et dans son titre.
+const CATEGORY_ICONS = {
+  blacklist: "bl",
+  consultation: "ui_search",
+  acces: "wl",
+  reset: "permreset",
+  config: "change",
+};
+
+function accessibleCommands(userId) {
+  return buildCommandTable().filter((cmd) => cmd.hasAccess(userId));
 }
 
-// Table de toutes les commandes du bot : nom, description, et prédicat
-// d'accès. Utilise hasCommandAccess() pour refléter les modifications
-// faites via &change ; &change et &permreset restent réservées au System+.
-function buildCommandTable() {
-  return [
-    {
-      name: "help",
-      description: "Affiche cette liste de commandes selon ton niveau d'accès.",
-      hasAccess: (id) => hasCommandAccess("help", id),
-    },
-    {
-      name: "bl",
-      description: "Ajoute un utilisateur à la Blacklist (bannissement) ou affiche la liste.",
-      hasAccess: (id) => hasCommandAccess("bl", id),
-    },
-    {
-      name: "blsys",
-      description: "Ajoute un utilisateur à la Blacklist de type Système.",
-      hasAccess: (id) => hasCommandAccess("blsys", id),
-    },
-    {
-      name: "unbl",
-      description: "Retire un utilisateur de la Blacklist et le débannit.",
-      hasAccess: (id) => hasCommandAccess("unbl", id),
-    },
-    {
-      name: "blinfo",
-      description: "Affiche les informations de la Blacklist active d'un utilisateur.",
-      hasAccess: (id) => hasCommandAccess("blinfo", id),
-    },
-    {
-      name: "info",
-      description: "Affiche l'historique complet des blacklists (actives et passées) d'un utilisateur.",
-      hasAccess: (id) => hasCommandAccess("info", id),
-    },
-    {
-      name: "mybl",
-      description: "Affiche la liste des Blacklist que tu as toi-même ajoutées.",
-      hasAccess: (id) => hasCommandAccess("mybl", id),
-    },
-    {
-      name: "blstats",
-      description: "Affiche des statistiques globales sur la Blacklist (Systems et System+).",
-      hasAccess: (id) => hasCommandAccess("blstats", id),
-    },
-    {
-      name: "clearblacklist",
-      description: "Débannit et retire toute la Blacklist classique (garde la Blacklist Système).",
-      hasAccess: (id) => hasCommandAccess("clearblacklist", id),
-    },
-    {
-      name: "clearinfo",
-      description: "Supprime l'historique &info d'un utilisateur précis, ou de tout le monde.",
-      hasAccess: (id) => hasCommandAccess("clearinfo", id),
-    },
-    {
-      name: "wl",
-      description: "Ajoute un utilisateur à la Whitelist, ou affiche la liste.",
-      hasAccess: (id) => hasCommandAccess("wl", id),
-    },
-    {
-      name: "clearwl",
-      description: "Vide entièrement la liste des Whitelist.",
-      hasAccess: (id) => hasCommandAccess("clearwl", id),
-    },
-    {
-      name: "owner",
-      description: "Ajoute/retire un utilisateur de la liste des Owners, ou affiche la liste.",
-      hasAccess: (id) => hasCommandAccess("owner", id),
-    },
-    {
-      name: "clearowner",
-      description: "Vide entièrement la liste des Owners.",
-      hasAccess: (id) => hasCommandAccess("clearowner", id),
-    },
-    {
-      name: "sys",
-      description: "Ajoute/retire un utilisateur de la liste des Systems, ou affiche la liste.",
-      hasAccess: (id) => hasCommandAccess("sys", id),
-    },
-    {
-      name: "clearsys",
-      description: "Vide entièrement la liste des Systems.",
-      hasAccess: (id) => hasCommandAccess("clearsys", id),
-    },
-    {
-      name: "change",
-      description: "Modifie le niveau d'accès minimum requis pour une commande.",
-      hasAccess: (id) => isSystem(id),
-    },
-    {
-      name: "permreset",
-      description: "Réinitialise toutes les permissions modifiées à leur niveau par défaut.",
-      hasAccess: (id) => isSystem(id),
-    },
-    {
-      name: "setperm",
-      description: "Accorde/retire l'accès à une commande à un utilisateur précis, peu importe son niveau.",
-      hasAccess: (id) => isSystem(id),
-    },
-    {
-      name: "helpimage",
-      description: "Configure l'image affichée en haut de &help (System+ uniquement).",
-      hasAccess: (id) => isSystem(id),
-    },
-    {
-      name: "stopbl",
-      description: "Bloque temporairement les ajouts et retraits de la Blacklist (sauf Sys et Sys+).",
-      hasAccess: (id) => hasCommandAccess("stopbl", id),
-    },
-  ];
+function menuRow(categories, counts, view, disabled) {
+  const option = (value, label, description, icon) => {
+    const opt = new StringSelectMenuOptionBuilder()
+      .setValue(value)
+      .setLabel(label)
+      .setDefault(view === value);
+    if (description) opt.setDescription(description);
+    const e = emojiData(icon);
+    if (e) opt.setEmoji({ id: e.id, name: e.name, animated: e.animated });
+    return opt;
+  };
+
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(MENU_ID)
+    .setPlaceholder("Choisis une catégorie…")
+    .setDisabled(disabled)
+    .addOptions(
+      option(HOME, "Accueil", "Toutes les catégories", "ui_home"),
+      ...categories.map((c) =>
+        option(c.id, c.label, ui.plural(counts[c.id], "commande"), CATEGORY_ICONS[c.id])
+      )
+    );
+
+  return new ActionRowBuilder().addComponents(menu);
+}
+
+function buildView(userId, prefix, view, disabled = false) {
+  const commands = accessibleCommands(userId);
+  const counts = {};
+  for (const cmd of commands) counts[cmd.category] = (counts[cmd.category] || 0) + 1;
+  const categories = CATEGORIES.filter((c) => counts[c.id]);
+  const level = levelLabel(getUserLevel(userId));
+
+  const category = categories.find((c) => c.id === view);
+  const container = new ContainerBuilder();
+
+  if (!category) {
+    // --- Accueil ---
+    const imageUrl = getHelpImage();
+    if (imageUrl) ui.gallery(container, imageUrl);
+
+    ui.addText(
+      container,
+      ui.heading(
+        "help",
+        "Help",
+        `${ui.plural(commands.length, "commande")} disponible${commands.length > 1 ? "s" : ""} pour toi · niveau d'accès \`${level}\` (préfixe \`${prefix}\`)`
+      )
+    );
+    ui.separator(container);
+    for (const c of categories) {
+      ui.addText(container, `**${c.label}**`, ui.plural(counts[c.id], "commande"));
+    }
+    const ownerId = getOwnerIds()[0];
+    ui.addText(container, `-# Made by ${ownerId ? `<@${ownerId}>` : "Inconnu"}`);
+  } else {
+    // --- Une catégorie ---
+    ui.addText(
+      container,
+      ui.heading(CATEGORY_ICONS[category.id], category.label, ui.plural(counts[category.id], "commande"))
+    );
+    ui.separator(container);
+    for (const cmd of commands.filter((c) => c.category === category.id)) {
+      const icon = emoji(cmd.name);
+      ui.addText(container, `${icon ? `${icon} ` : ""}**${prefix}${cmd.name}**`, cmd.description);
+    }
+  }
+
+  ui.separator(container);
+  container.addActionRowComponents(menuRow(categories, counts, category ? category.id : HOME, disabled));
+  return container;
 }
 
 module.exports = {
@@ -163,52 +126,30 @@ module.exports = {
     if (!hasCommandAccess("help", authorId)) return;
 
     const prefix = client.prefix || "&";
-    const commands = buildCommandTable().filter((cmd) => cmd.hasAccess(authorId));
+    let view = HOME;
 
-    const container = new ContainerBuilder();
+    const sent = await ui.send(message, buildView(authorId, prefix, view));
 
-    // Image configurable via &helpimage (retombe sur HELP_IMAGE_URL du .env
-    // si rien n'a été configuré via la commande).
-    const imageUrl = getHelpImage();
-    if (imageUrl) {
-      container.addMediaGalleryComponents(
-        new MediaGalleryBuilder().addItems(
-          new MediaGalleryItemBuilder().setURL(imageUrl)
-        )
-      );
-      container.addSeparatorComponents(new SeparatorBuilder());
-    }
+    const collector = sent.createMessageComponentCollector({
+      componentType: ComponentType.StringSelect,
+      time: 120000,
+    });
 
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `# Votre niveau d'accès est : \`${levelLabel(getUserLevel(authorId))}\``
-      )
-    );
+    collector.on("collect", async (interaction) => {
+      if (interaction.user.id !== authorId) {
+        return ui.notYours(interaction);
+      }
+      view = interaction.values[0];
+      await interaction.update(ui.payload(buildView(authorId, prefix, view)));
+    });
 
-    const commandsList = commands
-      .map((cmd) => `\`${prefix}${cmd.name}\` - ${cmd.description}`)
-      .join("\n");
-
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(commandsList)
-    );
-
-    container.addSeparatorComponents(new SeparatorBuilder());
-
-    const dateStr = new Date().toLocaleString("fr-FR");
-    // Le premier ID de OWNER_ID est considéré comme le créateur du bot.
-    const ownerId = getOwnerIds()[0];
-
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `-# Made by ${ownerId ? `<@${ownerId}>` : "Inconnu"} - ${dateStr}`
-      )
-    );
-
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
+    collector.on("end", async (collected, reason) => {
+      if (reason === "messageDelete") return;
+      try {
+        await sent.edit(ui.payload(buildView(authorId, prefix, view, true)));
+      } catch {
+        // Message probablement supprimé, on ignore
+      }
     });
   },
 };

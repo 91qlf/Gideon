@@ -3,6 +3,7 @@
 > Analyse faite le 08/12/2026 à partir de l'archive `blacklist.rar`.
 > Le code source (sans le token ni `node_modules`) est copié dans `source/`.
 > Le fichier `.env` d'origine n'est **pas** recopié : `source/.env.example` reprend sa structure, avec le champ `TOKEN` vide.
+> **Refonte appliquée le 08/12/2026** : style façon Looks, 28 emojis, `&help` en menu, `&clearwl` corrigé. Le reste fonctionne comme avant. Cette fiche est à jour ; le détail de la refonte est au §12.
 
 ---
 
@@ -38,17 +39,19 @@ resetdata.js             script manuel : remet toutes les données à zéro (ave
 package.json / package-lock.json / .gitignore (node_modules/, .env, npm-debug.log)
 config.json              ({} : inutilisé, la vraie config est src/data/config.json)
 .env                     secrets et réglages (voir §3)
+assets/emojis/           28 PNG : les emojis du bot, importés dans l'application au démarrage (refonte)
 src/
   handlers/commandHandler.js   charge src/commands/*.js (name + execute + aliases)
   handlers/eventHandler.js     charge src/events/**/*.js récursivement (name, once, execute)
   events/
-    ready.js                   statut DND + logs de connexion
+    ready.js                   statut DND + logs de connexion + import des emojis (refonte)
     messageCreate.js           routeur de commandes préfixe
     guildMemberAdd.js          rebannissement automatique des blacklistés
     guildCreate.js / guildDelete.js / error.js   logs console
     logs/blacklistAdd.js       event CUSTOM : log d'ajout dans un salon + ping de 2 rôles
   commands/                    21 fichiers (voir §5)
   utils/                       gestionnaires de données + helpers (voir §7)
+                               + ui.js (mise en forme), emojis.js, commandTable.js (refonte)
   data/                        JSON persistés + backups/ + corrupted/
 ```
 
@@ -63,15 +66,15 @@ Les commandes et les events sont chargés **au démarrage**. Il n'y a pas de sla
 | `TOKEN` | Jeton du bot | **présent en clair dans l'archive**, non recopié ici (voir §10) |
 | `PREFIX` | Préfixe des commandes | `&` |
 | `OWNER_ID` | ID **System+**, séparés par des virgules ou des espaces. Le 1er est affiché comme « Made by » dans `&help` | `1261777495481647139,1501153677560385576` |
-| `EMOJI_LIST` | Emoji du titre de `&sys` (le code le prévoit aussi pour `&bl`, mais ne l'affiche pas) | `<:search:1579807638407876758>` |
-| `EMOJI_OWNER` | Emoji du titre de `&owner` | même emoji `search` |
-| `EMOJI_WHITELIST` | Emoji du titre de `&wl` | même emoji `search` |
+| `EMOJI_LIST` | **Plus utilisé depuis la refonte** (avant : emoji du titre de `&sys`) | `<:search:1579807638407876758>` |
+| `EMOJI_OWNER` | **Plus utilisé depuis la refonte** (avant : emoji du titre de `&owner`) | même emoji `search` |
+| `EMOJI_WHITELIST` | **Plus utilisé depuis la refonte** (avant : emoji du titre de `&wl`) | même emoji `search` |
 | `HELP_IMAGE_URL` | Image par défaut en haut de `&help` (lien `media.discordapp.net`) | défini |
 | `BL_RATE_LIMIT_MAX` | Ajouts `&bl` + `&blsys` autorisés par heure et par personne | `5` |
 | `BLACKLIST_LOG_CHANNEL_ID` | Salon des logs d'ajout | `1579805526118637619` |
 | `BLACKLIST_LOG_ROLE_1` / `_2` | Rôles mentionnés dans chaque log | `1579805548495241236` / `1579805579583688744` |
 
-L'emoji `<:search:1579807638407876758>` est aussi **codé en dur** dans `&bl search`, `&blinfo` et `&info`.
+Avant la refonte, l'emoji `<:search:1579807638407876758>` était aussi codé en dur dans `&bl search`, `&blinfo` et `&info`. Les icônes sont maintenant les emojis de l'application (§12).
 
 ---
 
@@ -126,7 +129,7 @@ Le bot **ne répond rien**. `&help` n'affiche rien non plus si la personne n'a p
 
 Format commun : réponse dans un container Components V2, avec `allowedMentions: { parse: [] }` (les mentions s'affichent mais ne notifient personne). La cible se donne par **mention** ou par **ID brut** (17 à 20 chiffres). Les **bots sont toujours refusés** comme cible.
 
-Listes paginées : **10 entrées par page** (5 pour `&info`), boutons ⬅️ ➡️ utilisables **seulement par l'auteur** de la commande, actifs **2 minutes** puis désactivés.
+Listes paginées : **10 entrées par page** (5 pour `&info`), boutons gris ‹ › (icônes `ui_prev` / `ui_next`) utilisables **seulement par l'auteur** de la commande, actifs **2 minutes** puis désactivés.
 Confirmations (`clear*`) : boutons **Confirmer** (rouge) et **Annuler**, valables **30 secondes**, avec une sauvegarde datée avant suppression.
 
 ### Blacklist
@@ -139,7 +142,7 @@ Confirmations (`clear*`) : boutons **Confirmer** (rouge) et **Annuler**, valable
 | `&unbl` | `&unbl @user/ID` | Retire de la blacklist, **débannit partout** et ferme l'entrée d'historique |
 | `&blinfo` | `&blinfo @user/ID` | Fiche de la blacklist **active** (avatar, ID, tag, type, auteur, date, raison) |
 | `&info` | `&info @user/ID` | **Historique complet** (actif + retiré, avec qui et quand), 5 par page, statut actuel |
-| `&mybl` | `&mybl` | Blacklists **actives** ajoutées par soi-même (date au format local du serveur) |
+| `&mybl` | `&mybl` | Blacklists **actives** ajoutées par soi-même (dates en timestamps Discord : chacun les voit dans son fuseau) |
 | `&blstats` | `&blstats` | Total actif (classique/système), ajouts sur 24 h et 7 jours, total historique, **top 5 des ajouteurs** |
 | `&stopbl` | `&stopbl <durée>` / `off` (`cancel`, `stop`, `0`) / sans argument | **Gèle** `&bl`, `&blsys` **et** `&unbl` pour tous sauf les Systems et System+. Durées : `s m h d w`, combinables (`1h30m`) |
 | `&clearblacklist` (alias `&clearbl`) | confirmation | Débannit et retire **toute la blacklist classique**. Les blacklists **système sont conservées** |
@@ -164,7 +167,7 @@ Confirmations (`clear*`) : boutons **Confirmer** (rouge) et **Annuler**, valable
 | `&sys` | idem | Liste, ou bascule System (`systems.json`) |
 | `&clearowner` | confirmation | Vide `owners.json` (avec sauvegarde) |
 | `&clearsys` | confirmation | Vide `systems.json` (avec sauvegarde) |
-| `&clearwl` | – | **N'existe pas réellement** (voir bug n°1, §9) |
+| `&clearwl` | confirmation | Vide `whitelist.json` (avec sauvegarde). Corrigé par la refonte : avant, la commande ne répondait pas (bug n°1, §9) |
 
 ### Administration (System+ uniquement)
 | Commande | Usage | Effet |
@@ -173,16 +176,16 @@ Confirmations (`clear*`) : boutons **Confirmer** (rouge) et **Annuler**, valable
 | `&permreset` | – | Supprime toutes les surcharges `&change` |
 | `&setperm` | `&setperm <cmd> [@user/ID]` | Sans cible : liste les accès individuels. Avec cible : **bascule** l'accès |
 | `&helpimage` | `<url>` / `clear` / sans argument | Image de `&help` (stockée dans `config.json`, sinon `HELP_IMAGE_URL`) |
-| `&help` | – | Niveau de la personne + commandes accessibles + « Made by <1er OWNER_ID> – date » |
+| `&help` | – | Accueil : niveau de la personne, catégories accessibles avec leur nombre de commandes, image éventuelle, « Made by <1er OWNER_ID> ». Un menu déroulant ouvre chaque catégorie (2 minutes, auteur seul) |
 
 ---
 
 ## 6. Events
 
-- **`ready`** (une fois) : passe en DND et affiche le tag et le nombre de serveurs.
-- **`messageCreate`** : ignore les bots et les MP. Préfixe → nom en minuscules → commande ou alias. En cas d'erreur : « ❌ Une erreur est survenue lors de l'exécution de cette commande. »
+- **`ready`** (une fois) : passe en DND et affiche le tag et le nombre de serveurs, puis importe dans l'application les emojis qui manquent (depuis `assets/emojis/`).
+- **`messageCreate`** : ignore les bots et les MP. Préfixe → nom en minuscules → commande ou alias. En cas d'erreur : « Une erreur est survenue lors de l'exécution de cette commande. » (icône `ui_error` depuis la refonte, ❌ avant).
 - **`guildMemberAdd`** : si le membre est blacklisté et que le bot a *Bannir des membres*, il est **rebanni** avec la raison stockée.
-- **`blacklistAdd`** (custom, émis par `&bl` et `&blsys`) : container envoyé dans `BLACKLIST_LOG_CHANNEL_ID`, qui commence par la **mention des 2 rôles** (seules mentions autorisées). Il contient le titre « Nouvel ajout - Blacklist », l'utilisateur, le type, la raison, l'auteur, le nombre de serveurs bannis ou en échec, la vignette d'avatar et l'horodatage.
+- **`blacklistAdd`** (custom, émis par `&bl` et `&blsys`) : container envoyé dans `BLACKLIST_LOG_CHANNEL_ID`, précédé de la **mention des 2 rôles** (seules mentions autorisées ; avant la refonte, elle était sur la première ligne du container). Il contient le titre « Nouvel ajout - Blacklist », l'utilisateur, le type, la raison, l'auteur, le nombre de serveurs bannis ou en échec, la vignette d'avatar et l'horodatage.
 - **`guildCreate` / `guildDelete` / `error`** : logs console uniquement.
 
 ---
@@ -249,12 +252,12 @@ L'historique n'a pas été vidé. `resetdata.js` a été modifié le même jour 
 
 ## 9. Bugs et incohérences repérés
 
-1. **`&clearwl` n'existe pas.** `src/commands/clearwl.js` contient une **ancienne copie de `help.js`** (`name: "help"`). Il est chargé avant `help.js` (ordre alphabétique), puis écrasé par ce dernier : sans effet visible, mais `&clearwl` est **listé dans `&help` et ne fait rien**. `clearWhitelist()` existe déjà dans `whitelistManager.js` : il suffit d'écrire la commande sur le modèle de `clearowner.js`.
+1. **Corrigé par la refonte.** `&clearwl` n'existait pas : `src/commands/clearwl.js` contenait une **ancienne copie de `help.js`** (`name: "help"`), écrasée au chargement par `help.js`. `&clearwl` était donc listé dans `&help` mais ne faisait rien. La commande est maintenant écrite sur le modèle de `clearowner.js`.
 2. Commentaire faux dans `blacklistManager.js` : « retirer quelqu'un ne le débannit pas ». En réalité, `&unbl` **débannit partout**.
 3. Le commentaire de `.env` parle d'une fenêtre **fixe** d'1 h, alors que `rateLimiter.js` utilise une fenêtre **glissante**. Le compteur est aussi perdu au redémarrage.
-4. `ephemeral: true` (refus des boutons) est **déprécié** dans discord.js 14.2x : il faudrait `flags: MessageFlags.Ephemeral`. De même, l'event `ready` est probablement signalé comme déprécié au profit de `clientReady` dans les versions récentes.
+4. `ephemeral: true` (refus des boutons), déprécié dans discord.js 14.2x, est remplacé par `flags: MessageFlags.Ephemeral` depuis la refonte. Reste : l'event `ready` est déprécié au profit de `clientReady` dans discord.js 14.27. Un avertissement s'affiche au démarrage, mais le bot marche.
 5. Les en-têtes de `error.js`, `guildCreate.js` et `guildDelete.js` indiquent `src/events/logs/…` alors que ces fichiers sont dans `src/events/`.
-6. `EMOJI_LIST` est importé dans `blacklist.js` mais jamais utilisé ; `hasAnyAccess()` dans `help.js` est inutilisé.
+6. `EMOJI_LIST` n'est plus lu nulle part depuis la refonte. `hasAnyAccess()` (maintenant dans `commandTable.js`) reste inutilisé.
 7. Le bannissement et le débannissement sont **séquentiels sur tous les serveurs**, avec un `bans.fetch` par serveur : c'est lent avec beaucoup de serveurs, et `&clearblacklist` multiplie ce temps par le nombre d'entrées.
 8. Les I/O JSON sont synchrones et sans verrou : risque d'écritures concurrentes en cas d'usage intensif. Ça reste acceptable à petite échelle.
 9. Le mot-clé de `&bl search` est injecté tel quel dans le titre (le markdown n'est pas échappé).
@@ -269,7 +272,7 @@ L'historique n'a pas été vidé. `resetdata.js` a été modifié le même jour 
 
 - **Le `TOKEN` du bot est en clair dans l'archive `blacklist.rar`.** Si cette archive a été envoyée ou partagée ailleurs, **régénère le token** (Discord Developer Portal → ton application → *Bot* → *Reset Token*) puis mets à jour `.env`.
 - Ne jamais commiter `.env` (il est déjà dans `.gitignore`).
-- L'archive semble **partiellement corrompue ou tronquée** : une partie de `node_modules` n'a pas pu être extraite. Le code du bot est intact. Pour réinstaller : `npm install`.
+- L'archive est **complète** : avec `bsdtar` (libarchive), ses 3119 fichiers s'extraient sans erreur et `npm ls` ne signale rien. Une première extraction avec `unar` avait échoué sur 183 fichiers de `node_modules`, mais c'était l'outil, pas l'archive.
 
 ---
 
@@ -282,3 +285,16 @@ npm install
 npm start
 ```
 Dans le Developer Portal : activer les intents **Message Content** et **Server Members**. Inviter le bot avec la permission **Bannir des membres**, et placer son rôle **au-dessus** des membres à bannir.
+Au premier démarrage après la refonte, le bot importe ses 28 emojis dans l'application (Developer Portal → ton application → *Emojis*). Le dossier `assets/emojis/` doit donc rester à côté de `index.js`.
+
+---
+
+## 12. Refonte du 08/12/2026 (appliquée)
+
+- **Style façon Looks** dans toutes les réponses : titre avec l'icône de la commande et une ligne grise de sous-titre, séparateurs, citations grises, champs « libellé en gras / valeur », boutons gris avec icône. « Confirmer » reste rouge.
+- **28 emojis d'application** : 21 commandes et 7 d'interface, dans `assets/emojis/`. `src/utils/emojis.js` les importe tout seul au démarrage. Si un emoji manque, le bot marche pareil, sans l'icône.
+- **Dates en timestamps Discord** (`<t:…>`) : chacun voit l'heure dans son propre fuseau.
+- **`&help` en menu** : un accueil avec les catégories, puis un menu déroulant pour chacune. La liste des commandes du help est dans `src/utils/commandTable.js` : c'est là qu'on ajoute une nouvelle commande.
+- **`&clearwl` corrigé** (bug n°1).
+- **Inchangé** : accès et refus, données écrites et sauvegardes, bans et débans, `customId` des boutons, délais (2 min, 30 s), events, pings, logs console.
+- **Vérification** : 55 scénarios joués avec un faux Discord. Le bot est identique à l'original, sauf `&help` et `&clearwl`, les 2 changements voulus. Les outils et les photos de chaque commande sont dans `apercu/`.

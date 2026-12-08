@@ -3,16 +3,9 @@
 // &owner                       -> affiche la liste des Owners (container paginé, 10 par page)
 // Accès géré via src/utils/permissionsManager.js (défaut : System+,
 // modifiable via &change owner <niveau>).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-} = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const {
   getOwners,
@@ -20,8 +13,10 @@ const {
   removeOwner,
 } = require("../utils/ownersManager");
 const { resolveUser } = require("../utils/resolveUser");
+const ui = require("../utils/ui");
 
-const EMOJI_OWNER = process.env.EMOJI_OWNER || "👑"; // Emoji custom défini dans .env (ex: <:crown:123456789012345678>)
+const ICON = "owner";
+const TITLE = "Owners";
 const PAGE_SIZE = 10;
 
 function buildListContainer(ownerIds, page, disableButtons = false) {
@@ -32,43 +27,24 @@ function buildListContainer(ownerIds, page, disableButtons = false) {
     clamped * PAGE_SIZE + PAGE_SIZE
   );
 
-  const container = new ContainerBuilder();
+  const container = ui.panel(ICON, TITLE, ui.plural(ownerIds.length, "Owner"));
+  ui.separator(container);
 
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`# ${EMOJI_OWNER} Liste des Owners`)
+  ui.addText(
+    container,
+    pageIds.length
+      ? pageIds.map((id) => `<@${id}> · \`${id}\``).join("\n")
+      : ui.quote("Aucun Owner pour le moment.")
   );
 
-  container.addSeparatorComponents(new SeparatorBuilder());
-
-  const listContent = pageIds.length
-    ? pageIds.map((id) => `<@${id}> - \`${id}\``).join("\n")
-    : "*Aucun Owner pour le moment.*";
-
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(listContent)
-  );
-
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      `-# Page ${clamped + 1}/${totalPages} - Entrées : ${ownerIds.length}`
-    )
+  ui.separator(container);
+  ui.addText(
+    container,
+    `-# Page ${clamped + 1}/${totalPages} · ${ui.plural(ownerIds.length, "entrée")}`
   );
 
   if (totalPages > 1) {
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`owner_prev_${clamped}`)
-        .setEmoji("⬅️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped === 0),
-      new ButtonBuilder()
-        .setCustomId(`owner_next_${clamped}`)
-        .setEmoji("➡️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped >= totalPages - 1)
-    );
-    container.addActionRowComponents(row);
+    container.addActionRowComponents(ui.pager("owner", clamped, totalPages, disableButtons));
   }
 
   return { container, totalPages, clamped };
@@ -89,16 +65,10 @@ module.exports = {
 
     // --- La cible trouvée est un bot : refus explicite ---
     if (isBot) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          "Les bots ne peuvent pas être ajoutés à la liste des Owners."
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, "Les bots ne peuvent pas être ajoutés à la liste des Owners.")
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Aucune cible valide : affichage de la liste paginée ---
@@ -106,11 +76,7 @@ module.exports = {
       const ownerIds = getOwners();
       const { container, totalPages } = buildListContainer(ownerIds, 0);
 
-      const sent = await message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
+      const sent = await ui.send(message, container);
 
       if (totalPages <= 1) return;
 
@@ -120,10 +86,7 @@ module.exports = {
 
       collector.on("collect", async (interaction) => {
         if (interaction.user.id !== message.author.id) {
-          return interaction.reply({
-            content: "Tu ne peux pas utiliser ces boutons.",
-            ephemeral: true,
-          });
+          return ui.notYours(interaction);
         }
 
         const [, direction, pageStr] = interaction.customId.split("_");
@@ -135,11 +98,7 @@ module.exports = {
           newPage
         );
 
-        await interaction.update({
-          components: [updatedContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
+        await interaction.update(ui.payload(updatedContainer));
       });
 
       collector.on("end", async (collected, reason) => {
@@ -154,11 +113,7 @@ module.exports = {
             lastPage,
             true
           );
-          await sent.edit({
-            components: [disabledContainer],
-            flags: MessageFlags.IsComponentsV2,
-            allowedMentions: { parse: [] },
-          });
+          await sent.edit(ui.payload(disabledContainer));
         } catch {
           // Message probablement supprimé, on ignore
         }
@@ -173,20 +128,12 @@ module.exports = {
 
     if (ownerIds.includes(target.id)) {
       removeOwner(target.id);
-      content = `<@${target.id}> a été retiré de la liste des Owners`;
+      content = `<@${target.id}> a été retiré de la liste des Owners.`;
     } else {
       addOwner(target.id);
-      content = `<@${target.id}> a été ajouté à la liste des Owners`;
+      content = `<@${target.id}> a été ajouté à la liste des Owners.`;
     }
 
-    const container = new ContainerBuilder().addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(content)
-    );
-
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
+    return ui.send(message, ui.notice(ICON, TITLE, content));
   },
 };

@@ -14,17 +14,10 @@
 // Note : le rate limit de &bl (BL_RATE_LIMIT_MAX / heure) est PARTAGÉ avec
 // &blsys (même clé de compteur "bl:<authorId>" dans src/utils/rateLimiter.js) :
 // un ajout via &bl ou &blsys consomme le même quota horaire.
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-  PermissionsBitField,
-} = require("discord.js");
+const { PermissionsBitField } = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { getUserLevel, LEVELS } = require("../utils/permissionLevels");
 const { isStopBlActive, getStopBlUntil } = require("../utils/stopblManager");
@@ -37,8 +30,10 @@ const {
 const { addHistoryEntry } = require("../utils/blacklistHistoryManager");
 const { resolveUser } = require("../utils/resolveUser");
 const logger = require("../utils/logger");
+const ui = require("../utils/ui");
 
-const EMOJI_LIST = process.env.EMOJI_LIST || "📜"; // Emoji custom défini dans .env (ex: <:list:123456789012345678>)
+const ICON = "bl";
+const TITLE = "Blacklist";
 const PAGE_SIZE = 10;
 
 // Limite d'ajouts &bl (+ &blsys, compteur partagé) par heure, pour tout le
@@ -47,12 +42,12 @@ const PAGE_SIZE = 10;
 const BL_RATE_LIMIT_MAX = parseInt(process.env.BL_RATE_LIMIT_MAX, 10) || 5;
 const BL_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 heure, fixe
 
-// Formatte une entrée en détail (façon &blinfo/&info) : utilisateur, type,
-// raison, auteur, date. Utilisé en mode "detailed" (&bl search).
+// Une entrée en détail (utilisé par &bl search) : utilisateur, raison en
+// citation, puis type, auteur et date en petit.
 function formatDetailedEntry(entry) {
   const dateStr = entry.addedAt
     ? `<t:${Math.floor(entry.addedAt / 1000)}:F>`
-    : "Inconnue";
+    : "date inconnue";
   const type = entry.type === "system" ? "Système" : "Classique";
   const reason = entry.reason || "Aucune raison spécifiée.";
   const authorMention = entry.addedBy
@@ -60,27 +55,28 @@ function formatDetailedEntry(entry) {
     : "Inconnu";
 
   return (
-    `**Utilisateur :** <@${entry.id}> (\`${entry.id}\`)\n` +
-    `**Type :** ${type}\n` +
-    `**Raison :** ${reason}\n` +
-    `**Ajouté par :** ${authorMention}\n` +
-    `**Date :** ${dateStr}`
+    `<@${entry.id}> · \`${entry.id}\`\n` +
+    `${ui.quote(reason)}\n` +
+    `-# ${type} · ajouté par ${authorMention} · ${dateStr}`
   );
 }
 
 // options :
-//   - title : titre du container (défaut "Liste des Blacklist")
-//   - mode : "compact" (défaut, mention + ID) ou "detailed" (infos
-//     complètes façon &info/&blinfo : type, raison, auteur, date — utilisé
-//     par &bl search)
+//   - icon / title / subtitle : en-tête du container
+//   - mode : "compact" (défaut, mention + ID) ou "detailed" (raison, type,
+//     auteur, date — utilisé par &bl search)
 //   - customIdPrefix : préfixe des customId des boutons (défaut "blacklist"),
 //     permet de faire cohabiter plusieurs paginateurs (liste normale vs
 //     recherche) sans collision
+//   - emptyText : texte affiché quand il n'y a aucune entrée
 function buildListContainer(blacklistEntries, page, disableButtons = false, options = {}) {
   const {
-    title = "Liste des Blacklist",
+    icon = ICON,
+    title = TITLE,
+    subtitle = `${ui.plural(blacklistEntries.length, "utilisateur")} dans la blacklist`,
     mode = "compact",
     customIdPrefix = "blacklist",
+    emptyText = "Aucun membre dans la blacklist pour le moment.",
   } = options;
 
   const totalPages = Math.max(1, Math.ceil(blacklistEntries.length / PAGE_SIZE));
@@ -90,51 +86,31 @@ function buildListContainer(blacklistEntries, page, disableButtons = false, opti
     clamped * PAGE_SIZE + PAGE_SIZE
   );
 
-  const container = new ContainerBuilder();
-
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`# ${title}`)
-  );
-
-  container.addSeparatorComponents(new SeparatorBuilder());
-
   const detailed = mode === "detailed";
+  const container = ui.panel(icon, title, subtitle);
+  ui.separator(container);
 
-  // Mode compact : même style que &owner / &sys (mention + ID, un par
-  // ligne). Mode detailed : bloc complet par entrée façon &info/&blinfo.
-  const listContent = pageEntries.length
-    ? pageEntries
-        .map((entry) =>
-          detailed ? formatDetailedEntry(entry) : `<@${entry.id}> - \`${entry.id}\``
-        )
-        .join(detailed ? "\n\n" : "\n")
-    : "*Aucun membre Blacklist pour le moment.*";
-
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(listContent)
+  ui.addText(
+    container,
+    pageEntries.length
+      ? pageEntries
+          .map((entry) =>
+            detailed ? formatDetailedEntry(entry) : `<@${entry.id}> · \`${entry.id}\``
+          )
+          .join(detailed ? "\n\n" : "\n")
+      : ui.quote(emptyText)
   );
 
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      `-# Page ${clamped + 1}/${totalPages} - Entrées : ${blacklistEntries.length}`
-    )
+  ui.separator(container);
+  ui.addText(
+    container,
+    `-# Page ${clamped + 1}/${totalPages} · ${ui.plural(blacklistEntries.length, "entrée")}`
   );
 
   if (totalPages > 1) {
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`${customIdPrefix}_prev_${clamped}`)
-        .setEmoji("⬅️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped === 0),
-      new ButtonBuilder()
-        .setCustomId(`${customIdPrefix}_next_${clamped}`)
-        .setEmoji("➡️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped >= totalPages - 1)
+    container.addActionRowComponents(
+      ui.pager(customIdPrefix, clamped, totalPages, disableButtons)
     );
-    container.addActionRowComponents(row);
   }
 
   return { container, totalPages, clamped };
@@ -199,16 +175,14 @@ module.exports = {
       const keyword = args.slice(1).join(" ").trim();
 
       if (!keyword) {
-        const container = new ContainerBuilder().addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
+        return ui.send(
+          message,
+          ui.notice(
+            ICON,
+            TITLE,
             "Utilisation : `&bl search <mot-clé>` pour filtrer la Blacklist par raison."
           )
         );
-        return message.channel.send({
-          components: [container],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
       }
 
       const lowerKeyword = keyword.toLowerCase();
@@ -217,9 +191,12 @@ module.exports = {
       );
 
       const searchOptions = {
-        title: `<:search:1579807638407876758> Recherche Blacklist : "${keyword}"`,
+        icon: "ui_search",
+        title: `Recherche : « ${keyword} »`,
+        subtitle: `Blacklist · ${ui.plural(matches.length, "résultat")}`,
         mode: "detailed",
         customIdPrefix: "blsearch",
+        emptyText: "Aucune entrée de la blacklist ne correspond à cette recherche.",
       };
 
       const { container, totalPages } = buildListContainer(
@@ -229,11 +206,7 @@ module.exports = {
         searchOptions
       );
 
-      const sent = await message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
+      const sent = await ui.send(message, container);
 
       if (totalPages <= 1) return;
 
@@ -241,10 +214,7 @@ module.exports = {
 
       collector.on("collect", async (interaction) => {
         if (interaction.user.id !== authorId) {
-          return interaction.reply({
-            content: "Tu ne peux pas utiliser ces boutons.",
-            ephemeral: true,
-          });
+          return ui.notYours(interaction);
         }
 
         const [, direction, pageStr] = interaction.customId.split("_");
@@ -258,11 +228,7 @@ module.exports = {
           searchOptions
         );
 
-        await interaction.update({
-          components: [updatedContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
+        await interaction.update(ui.payload(updatedContainer));
       });
 
       collector.on("end", async (collected, reason) => {
@@ -278,11 +244,7 @@ module.exports = {
             true,
             searchOptions
           );
-          await sent.edit({
-            components: [disabledContainer],
-            flags: MessageFlags.IsComponentsV2,
-            allowedMentions: { parse: [] },
-          });
+          await sent.edit(ui.payload(disabledContainer));
         } catch {
           // Message probablement supprimé, on ignore
         }
@@ -295,16 +257,10 @@ module.exports = {
 
     // --- La cible trouvée est un bot : refus explicite ---
     if (isBot) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          "Les bots ne peuvent pas être ajoutés à la liste des Blacklist."
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, "Les bots ne peuvent pas être ajoutés à la liste des Blacklist.")
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Aucune cible valide : affichage de la liste paginée ---
@@ -312,11 +268,7 @@ module.exports = {
       const blacklistIds = getBlacklist();
       const { container, totalPages } = buildListContainer(blacklistIds, 0);
 
-      const sent = await message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
+      const sent = await ui.send(message, container);
 
       if (totalPages <= 1) return;
 
@@ -326,10 +278,7 @@ module.exports = {
 
       collector.on("collect", async (interaction) => {
         if (interaction.user.id !== authorId) {
-          return interaction.reply({
-            content: "Tu ne peux pas utiliser ces boutons.",
-            ephemeral: true,
-          });
+          return ui.notYours(interaction);
         }
 
         const [, direction, pageStr] = interaction.customId.split("_");
@@ -341,11 +290,7 @@ module.exports = {
           newPage
         );
 
-        await interaction.update({
-          components: [updatedContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
+        await interaction.update(ui.payload(updatedContainer));
       });
 
       collector.on("end", async (collected, reason) => {
@@ -360,11 +305,7 @@ module.exports = {
             lastPage,
             true
           );
-          await sent.edit({
-            components: [disabledContainer],
-            flags: MessageFlags.IsComponentsV2,
-            allowedMentions: { parse: [] },
-          });
+          await sent.edit(ui.payload(disabledContainer));
         } catch {
           // Message probablement supprimé, on ignore
         }
@@ -375,31 +316,19 @@ module.exports = {
 
     // --- Impossible de se blacklist soi-même (classique ou système) ---
     if (target.id === authorId) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          "Tu ne peux pas t'ajouter toi-même à la Blacklist."
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, "Tu ne peux pas t'ajouter toi-même à la Blacklist.")
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Un System+ (OWNER_ID) ne peut jamais être blacklist, même par un
     // autre System+ (cas possible depuis que OWNER_ID accepte plusieurs ID). ---
     if (isSystem(target.id)) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `<@${target.id}> est System+ et ne peut pas être blacklist.`
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, `<@${target.id}> est System+ et ne peut pas être blacklist.`)
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Protection du staff : un Owner ou un System (au sens de
@@ -407,129 +336,118 @@ module.exports = {
     // ou System. Seul le System+ (OWNER_ID) peut blacklist n'importe qui,
     // quel que soit son niveau, et ce peu importe &bl ou &blsys. ---
     if (!isSystem(authorId) && getUserLevel(target.id) >= LEVELS.whitelist) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
+      return ui.send(
+        message,
+        ui.failure(
+          ICON,
+          TITLE,
           `<@${target.id}> fait partie du staff (Whitelist, Owner ou System) et ne peut pas être blacklist. Seul le System+ peut le faire.`
         )
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
-    // --- Une cible valide (mention ou ID) : ajout (+ ban) ou retrait ---
+    // --- Une cible valide (mention ou ID) : ajout (+ ban) ---
     const blacklistEntries = getBlacklist();
     const alreadyBlacklisted = blacklistEntries.some((e) => e.id === target.id);
-    let content;
 
     if (alreadyBlacklisted) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
+      return ui.send(
+        message,
+        ui.failure(
+          ICON,
+          TITLE,
           `<@${target.id}> est déjà dans la liste des Blacklist. Utilise \`&unbl\` pour le retirer.`
         )
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
-    } else {
-      // --- Blocage temporaire &stopbl : réservé aux Systems et System+ ---
-      if (isStopBlActive() && getUserLevel(authorId) < LEVELS.system) {
-        const until = getStopBlUntil();
-        const container = new ContainerBuilder().addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            `Les ajouts à la Blacklist sont temporairement bloqués. Réactivation <t:${Math.floor(
-              until / 1000
+    }
+
+    // --- Blocage temporaire &stopbl : réservé aux Systems et System+ ---
+    if (isStopBlActive() && getUserLevel(authorId) < LEVELS.system) {
+      const until = getStopBlUntil();
+      return ui.send(
+        message,
+        ui.failure(
+          ICON,
+          TITLE,
+          `Les ajouts à la Blacklist sont temporairement bloqués. Réactivation <t:${Math.floor(
+            until / 1000
+          )}:R>.`
+        )
+      );
+    }
+
+    // --- Limite de débit : X &bl (+ &blsys) par heure, sauf pour le
+    // System+. Compteur partagé avec &blsys via la même clé. ---
+    if (!isSystem(authorId)) {
+      const { allowed, resetAt } = checkRateLimit(
+        `bl:${authorId}`,
+        BL_RATE_LIMIT_MAX,
+        BL_RATE_LIMIT_WINDOW_MS
+      );
+      if (!allowed) {
+        return ui.send(
+          message,
+          ui.failure(
+            ICON,
+            TITLE,
+            `Tu as atteint la limite de ${BL_RATE_LIMIT_MAX} ajouts à la Blacklist par heure (&bl + &blsys cumulés). Réessaie <t:${Math.floor(
+              resetAt / 1000
             )}:R>.`
           )
         );
-        return message.channel.send({
-          components: [container],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
       }
-
-      // --- Limite de débit : X &bl (+ &blsys) par heure, sauf pour le
-      // System+. Compteur partagé avec &blsys via la même clé. ---
-      if (!isSystem(authorId)) {
-        const { allowed, resetAt } = checkRateLimit(
-          `bl:${authorId}`,
-          BL_RATE_LIMIT_MAX,
-          BL_RATE_LIMIT_WINDOW_MS
-        );
-        if (!allowed) {
-          const container = new ContainerBuilder().addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-              `Tu as atteint la limite de ${BL_RATE_LIMIT_MAX} ajouts à la Blacklist par heure (&bl + &blsys cumulés). Réessaie <t:${Math.floor(
-                resetAt / 1000
-              )}:R>.`
-            )
-          );
-          return message.channel.send({
-            components: [container],
-            flags: MessageFlags.IsComponentsV2,
-            allowedMentions: { parse: [] },
-          });
-        }
-      }
-
-      const reason = extractReason(args);
-      const entryData = {
-        reason,
-        addedBy: message.author.id,
-        addedByUsername: message.author.username,
-        addedByDisplayName: message.author.globalName || message.author.username,
-        addedAt: Date.now(),
-      };
-      addBlacklist(target.id, entryData);
-      addHistoryEntry(target.id, entryData);
-
-      // Comptabilisé seulement après un ajout réussi (pas d'incrémentation
-      // sur les tentatives bloquées par &stopbl ou "déjà blacklist").
-      if (!isSystem(authorId)) {
-        recordRateLimit(`bl:${authorId}`, BL_RATE_LIMIT_WINDOW_MS);
-      }
-
-      const { banned, failed } = await banEverywhere(
-        client,
-        target.id,
-        `L'utilisateur a été blacklist pour le motif : ${reason}`
-      );
-
-      // Le résultat détaillé des bans reste en log console, le container
-      // n'affiche que le message de confirmation demandé.
-      logger.info(
-        `Blacklist ${target.id} : banni sur ${banned.length} serveur(s)` +
-          (failed.length ? `, échec sur ${failed.length} serveur(s) (${failed.join(", ")})` : ""),
-        "BLACKLIST"
-      );
-
-      // Log dédié (salon + mentions de rôles), voir
-      // src/events/logs/blacklistAdd.js
-      client.emit("blacklistAdd", {
-        target,
-        reason,
-        author: message.author,
-        type: entryData.type || null,
-        bannedCount: banned.length,
-        failedCount: failed.length,
-      });
-
-      content = `<@${target.id}> a été ajouté à la blacklist avec la raison : ${reason}`;
     }
 
-    const container = new ContainerBuilder().addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(content)
+    const reason = extractReason(args);
+    const entryData = {
+      reason,
+      addedBy: message.author.id,
+      addedByUsername: message.author.username,
+      addedByDisplayName: message.author.globalName || message.author.username,
+      addedAt: Date.now(),
+    };
+    addBlacklist(target.id, entryData);
+    addHistoryEntry(target.id, entryData);
+
+    // Comptabilisé seulement après un ajout réussi (pas d'incrémentation
+    // sur les tentatives bloquées par &stopbl ou "déjà blacklist").
+    if (!isSystem(authorId)) {
+      recordRateLimit(`bl:${authorId}`, BL_RATE_LIMIT_WINDOW_MS);
+    }
+
+    const { banned, failed } = await banEverywhere(
+      client,
+      target.id,
+      `L'utilisateur a été blacklist pour le motif : ${reason}`
     );
 
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
+    // Le résultat détaillé des bans reste en log console, le container
+    // n'affiche que le message de confirmation.
+    logger.info(
+      `Blacklist ${target.id} : banni sur ${banned.length} serveur(s)` +
+        (failed.length ? `, échec sur ${failed.length} serveur(s) (${failed.join(", ")})` : ""),
+      "BLACKLIST"
+    );
+
+    // Log dédié (salon + mentions de rôles), voir
+    // src/events/logs/blacklistAdd.js
+    client.emit("blacklistAdd", {
+      target,
+      reason,
+      author: message.author,
+      type: entryData.type || null,
+      bannedCount: banned.length,
+      failedCount: failed.length,
     });
+
+    return ui.send(
+      message,
+      ui.notice(
+        ICON,
+        TITLE,
+        `<@${target.id}> a été ajouté à la blacklist.`,
+        ui.field("Raison", ui.quote(reason))
+      )
+    );
   },
 };

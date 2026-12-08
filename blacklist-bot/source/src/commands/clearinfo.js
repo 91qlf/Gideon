@@ -13,15 +13,9 @@
 // Accès géré via src/utils/permissionsManager.js (défaut : System+,
 // modifiable via &change clearinfo <niveau> — s'applique aux deux usages,
 // individuel et "all").
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-} = require("discord.js");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const {
   getUserHistory,
@@ -30,16 +24,18 @@ const {
 } = require("../utils/blacklistHistoryManager");
 const { backupDataFile } = require("../utils/backupManager");
 const { resolveUser } = require("../utils/resolveUser");
+const ui = require("../utils/ui");
 
-function reply(message, text) {
-  const container = new ContainerBuilder().addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(text)
-  );
-  return message.channel.send({
-    components: [container],
-    flags: MessageFlags.IsComponentsV2,
-    allowedMentions: { parse: [] },
-  });
+const ICON = "clearinfo";
+const TITLE = "Vider l'historique";
+
+// Container de confirmation : titre, avertissement, boutons.
+function confirmContainer(prefix, warning) {
+  const container = ui.panel(ICON, TITLE, "Action irréversible · confirmation valable 30 secondes");
+  ui.separator(container);
+  ui.addText(container, ui.quote(warning), "Confirmer ?");
+  container.addActionRowComponents(ui.confirmRow(prefix));
+  return container;
 }
 
 module.exports = {
@@ -57,30 +53,13 @@ module.exports = {
     // --- &clearinfo all : supprime l'historique de TOUT LE MONDE
     // (ancien comportement de &clearallinfo) ---
     if (args[0] && args[0].toLowerCase() === "all") {
-      const confirmRow = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId("clearinfo_all_confirm")
-          .setLabel("Confirmer")
-          .setStyle(ButtonStyle.Danger),
-        new ButtonBuilder()
-          .setCustomId("clearinfo_all_cancel")
-          .setLabel("Annuler")
-          .setStyle(ButtonStyle.Secondary)
-      );
-
-      const container = new ContainerBuilder()
-        .addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            "**Cette action va supprimer définitivement l'historique des blacklists (`&info`) de TOUT LE MONDE.**\nCette action est irréversible. Confirmer ?"
-          )
+      const sent = await ui.send(
+        message,
+        confirmContainer(
+          "clearinfo_all",
+          "Cette action va supprimer définitivement l'historique des blacklists (`&info`) de **TOUT LE MONDE**."
         )
-        .addActionRowComponents(confirmRow);
-
-      const sent = await message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
+      );
 
       const collector = sent.createMessageComponentCollector({
         time: 30000,
@@ -89,10 +68,7 @@ module.exports = {
 
       collector.on("collect", async (interaction) => {
         if (interaction.user.id !== authorId) {
-          return interaction.reply({
-            content: "Tu ne peux pas utiliser ces boutons.",
-            ephemeral: true,
-          });
+          return ui.notYours(interaction);
         }
 
         if (interaction.customId === "clearinfo_all_confirm") {
@@ -101,43 +77,30 @@ module.exports = {
           backupDataFile("blacklistHistory.json");
           clearAllHistory();
 
-          const doneContainer = new ContainerBuilder().addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-              "L'historique des blacklists de tout le monde a été entièrement supprimé."
+          await interaction.update(
+            ui.payload(
+              ui.notice(
+                ICON,
+                TITLE,
+                "L'historique des blacklists de tout le monde a été entièrement supprimé."
+              )
             )
           );
-
-          await interaction.update({
-            components: [doneContainer],
-            flags: MessageFlags.IsComponentsV2,
-            allowedMentions: { parse: [] },
-          });
         } else {
-          const cancelContainer = new ContainerBuilder().addTextDisplayComponents(
-            new TextDisplayBuilder().setContent("Suppression annulée.")
+          await interaction.update(
+            ui.payload(ui.notice(ICON, TITLE, "Suppression annulée."))
           );
-
-          await interaction.update({
-            components: [cancelContainer],
-            flags: MessageFlags.IsComponentsV2,
-            allowedMentions: { parse: [] },
-          });
         }
       });
 
       collector.on("end", async (collected) => {
         if (collected.size > 0) return; // déjà géré dans "collect"
         try {
-          const expiredContainer = new ContainerBuilder().addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-              "Confirmation expirée, aucune suppression effectuée."
+          await sent.edit(
+            ui.payload(
+              ui.notice(ICON, TITLE, "Confirmation expirée, aucune suppression effectuée.")
             )
           );
-          await sent.edit({
-            components: [expiredContainer],
-            flags: MessageFlags.IsComponentsV2,
-            allowedMentions: { parse: [] },
-          });
         } catch {
           // Message probablement supprimé, on ignore
         }
@@ -150,44 +113,31 @@ module.exports = {
     const { user: target } = await resolveUser(message, args);
 
     if (!target) {
-      return reply(
+      return ui.send(
         message,
-        "Utilisation : `&clearinfo @utilisateur` ou `&clearinfo <id>`.\nUtilise `&clearinfo all` pour supprimer l'historique de tout le monde."
+        ui.notice(
+          ICON,
+          TITLE,
+          "Utilisation : `&clearinfo @utilisateur` ou `&clearinfo <id>`.\nUtilise `&clearinfo all` pour supprimer l'historique de tout le monde."
+        )
       );
     }
 
     const existing = getUserHistory(target.id);
     if (!existing.length) {
-      return reply(
+      return ui.send(
         message,
-        `<@${target.id}> n'a aucun historique de blacklist enregistré.`
+        ui.notice(ICON, TITLE, `<@${target.id}> n'a aucun historique de blacklist enregistré.`)
       );
     }
 
-    const confirmRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId("clearinfo_confirm")
-        .setLabel("Confirmer")
-        .setStyle(ButtonStyle.Danger),
-      new ButtonBuilder()
-        .setCustomId("clearinfo_cancel")
-        .setLabel("Annuler")
-        .setStyle(ButtonStyle.Secondary)
-    );
-
-    const container = new ContainerBuilder()
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `**Cette action va supprimer définitivement l'historique des blacklists (\`&info\`) de <@${target.id}> (${existing.length} entrée(s)).**\nCette action est irréversible. Confirmer ?`
-        )
+    const sent = await ui.send(
+      message,
+      confirmContainer(
+        "clearinfo",
+        `Cette action va supprimer définitivement l'historique des blacklists (\`&info\`) de <@${target.id}> (**${ui.plural(existing.length, "entrée")}**).`
       )
-      .addActionRowComponents(confirmRow);
-
-    const sent = await message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
+    );
 
     const collector = sent.createMessageComponentCollector({
       time: 30000,
@@ -196,10 +146,7 @@ module.exports = {
 
     collector.on("collect", async (interaction) => {
       if (interaction.user.id !== authorId) {
-        return interaction.reply({
-          content: "Tu ne peux pas utiliser ces boutons.",
-          ephemeral: true,
-        });
+        return ui.notYours(interaction);
       }
 
       if (interaction.customId === "clearinfo_confirm") {
@@ -208,43 +155,30 @@ module.exports = {
         backupDataFile("blacklistHistory.json");
         clearUserHistory(target.id);
 
-        const doneContainer = new ContainerBuilder().addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            `L'historique des blacklists (\`&info\`) de <@${target.id}> a été entièrement supprimé.`
+        await interaction.update(
+          ui.payload(
+            ui.notice(
+              ICON,
+              TITLE,
+              `L'historique des blacklists (\`&info\`) de <@${target.id}> a été entièrement supprimé.`
+            )
           )
         );
-
-        await interaction.update({
-          components: [doneContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
       } else {
-        const cancelContainer = new ContainerBuilder().addTextDisplayComponents(
-          new TextDisplayBuilder().setContent("Suppression annulée.")
+        await interaction.update(
+          ui.payload(ui.notice(ICON, TITLE, "Suppression annulée."))
         );
-
-        await interaction.update({
-          components: [cancelContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
       }
     });
 
     collector.on("end", async (collected) => {
       if (collected.size > 0) return; // déjà géré dans "collect"
       try {
-        const expiredContainer = new ContainerBuilder().addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            "Confirmation expirée, aucune suppression effectuée."
+        await sent.edit(
+          ui.payload(
+            ui.notice(ICON, TITLE, "Confirmation expirée, aucune suppression effectuée.")
           )
         );
-        await sent.edit({
-          components: [expiredContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
       } catch {
         // Message probablement supprimé, on ignore
       }

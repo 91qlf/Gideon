@@ -4,16 +4,12 @@
 // log dans BLACKLIST_LOG_CHANNEL_ID à chaque ajout à la Blacklist, en
 // mentionnant les deux rôles définis dans .env (BLACKLIST_LOG_ROLE_1 / _2)
 // au-dessus du container.
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  SectionBuilder,
-  ThumbnailBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  MessageFlags,
-} = require("discord.js");
+const { TextDisplayBuilder, MessageFlags } = require("discord.js");
 const logger = require("../../utils/logger");
+const ui = require("../../utils/ui");
 
 module.exports = {
   name: "blacklistAdd",
@@ -41,45 +37,38 @@ module.exports = {
     const roleMentions = [role1, role2].filter(Boolean).map((r) => `<@&${r}>`).join(" ");
 
     const { target, reason, author, type, bannedCount, failedCount } = data;
+    const isSystemType = type === "system";
 
-    const container = new ContainerBuilder();
-
-    // Mentions "au-dessus" : première ligne du container, avant tout le reste.
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        roleMentions || "**Nouvel ajout à la Blacklist**"
-      )
+    const container = ui.panel(
+      isSystemType ? "blsys" : "bl",
+      "Nouvel ajout",
+      isSystemType ? "Blacklist système" : "Blacklist",
+      target.displayAvatarURL(),
+      ui.field("Utilisateur", `<@${target.id}> · \`${target.id}\``)
     );
 
-    container.addSeparatorComponents(new SeparatorBuilder());
-
-    const infoLines = [
-      `**Utilisateur :** <@${target.id}> (\`${target.id}\`)`,
-      `**Type :** ${type === "system" ? "Système" : "Classique"}`,
-      `**Raison :** ${reason}`,
-      `**Ajouté par :** <@${author.id}> (${author.username})`,
-      `**Banni sur :** ${bannedCount} serveur(s)` +
-        (failedCount ? ` - échec sur ${failedCount} serveur(s)` : ""),
-    ];
-
-    const section = new SectionBuilder()
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent("# Nouvel ajout - Blacklist"),
-        new TextDisplayBuilder().setContent(infoLines.join("\n"))
+    ui.separator(container);
+    ui.addText(
+      container,
+      ui.field("Raison", ui.quote(reason)),
+      ui.field("Ajouté par", `<@${author.id}> (${author.username})`),
+      ui.field(
+        "Banni sur",
+        `${bannedCount} serveur(s)` + (failedCount ? ` · échec sur ${failedCount} serveur(s)` : "")
       )
-      .setThumbnailAccessory(
-        new ThumbnailBuilder().setURL(target.displayAvatarURL())
-      );
-
-    container.addSectionComponents(section);
-    container.addSeparatorComponents(new SeparatorBuilder());
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`-# <t:${Math.floor(Date.now() / 1000)}:F>`)
     );
+    ui.separator(container);
+    ui.addText(container, `-# <t:${Math.floor(Date.now() / 1000)}:F>`);
+
+    // Mentions des rôles au-dessus du container (sinon, rien au-dessus :
+    // le titre suffit).
+    const components = roleMentions
+      ? [new TextDisplayBuilder().setContent(roleMentions), container]
+      : [container];
 
     await channel
       .send({
-        components: [container],
+        components,
         flags: MessageFlags.IsComponentsV2,
         allowedMentions: { roles: [role1, role2].filter(Boolean) },
       })

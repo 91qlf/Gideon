@@ -5,8 +5,9 @@
 // Niveaux acceptés : wl/whitelist, owner, sys/system, system+/systemplus
 // Réservée strictement au System+ (OWNER_ID). &change et &permreset ne sont
 // jamais modifiables elles-mêmes (voir LOCKED_COMMANDS).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const { ContainerBuilder, TextDisplayBuilder, MessageFlags } = require("discord.js");
 const { isSystem } = require("../utils/systemsManager");
 const {
   DEFAULT_LEVELS,
@@ -14,17 +15,10 @@ const {
   setOverride,
 } = require("../utils/permissionsManager");
 const { parseLevel, levelLabel } = require("../utils/permissionLevels");
+const ui = require("../utils/ui");
 
-function reply(message, text) {
-  const container = new ContainerBuilder().addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(text)
-  );
-  return message.channel.send({
-    components: [container],
-    flags: MessageFlags.IsComponentsV2,
-    allowedMentions: { parse: [] },
-  });
-}
+const ICON = "change";
+const TITLE = "Niveaux d'accès";
 
 module.exports = {
   name: "change",
@@ -40,40 +34,56 @@ module.exports = {
     const [rawCommand, rawLevel] = args;
 
     if (!rawCommand || !rawLevel) {
-      return reply(
+      return ui.send(
         message,
-        "Utilisation : `&change <commande> <niveau>`\n" +
-          "Niveaux disponibles : `wl`, `owner`, `sys`, `system+`\n" +
-          "Ex : `&change bl wl`"
+        ui.notice(
+          ICON,
+          TITLE,
+          "Utilisation : `&change <commande> <niveau>`",
+          ui.field("Niveaux disponibles", "`wl` · `owner` · `sys` · `system+`"),
+          "-# Ex : `&change bl wl`"
+        )
       );
     }
 
     const commandName = rawCommand.toLowerCase();
 
     if (LOCKED_COMMANDS.has(commandName)) {
-      return reply(
+      return ui.send(
         message,
-        `La commande \`${commandName}\` ne peut pas être reconfigurée (verrouillée en System+).`
+        ui.failure(
+          ICON,
+          TITLE,
+          `La commande \`${commandName}\` ne peut pas être reconfigurée (verrouillée en System+).`
+        )
       );
     }
 
     if (!(commandName in DEFAULT_LEVELS)) {
-      return reply(message, `Commande inconnue : \`${commandName}\`.`);
+      return ui.send(message, ui.failure(ICON, TITLE, `Commande inconnue : \`${commandName}\`.`));
     }
 
     const level = parseLevel(rawLevel);
     if (!level) {
-      return reply(
+      return ui.send(
         message,
-        "Niveau invalide. Niveaux disponibles : `wl`, `owner`, `sys`, `system+`."
+        ui.failure(
+          ICON,
+          TITLE,
+          "Niveau invalide. Niveaux disponibles : `wl`, `owner`, `sys`, `system+`."
+        )
       );
     }
 
     setOverride(commandName, level);
 
-    return reply(
+    return ui.send(
       message,
-      `La commande \`&${commandName}\` est désormais accessible dès le niveau **${levelLabel(level)}**.`
+      ui.notice(
+        ICON,
+        TITLE,
+        `La commande \`&${commandName}\` est désormais accessible dès le niveau **${levelLabel(level)}**.`
+      )
     );
   },
 };

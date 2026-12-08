@@ -8,8 +8,8 @@
 //               (message tapé, clic sur un bouton, fin du délai…) ;
 //   - effects : tout ce que le bot FAIT (fichiers de données écrits,
 //               bans/débans, events émis, collectors, boutons/ids, pings,
-//               logs console). C'est ce qu'on compare entre le bot
-//               d'origine et la version restylée : ça doit être identique.
+//               logs console). C'est ce que generer.js --comparer
+//               compare entre deux versions du bot.
 
 "use strict";
 

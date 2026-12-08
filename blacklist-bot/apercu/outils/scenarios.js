@@ -249,7 +249,7 @@ const banFailsOnStaff = (guilds) =>
 // Étapes communes aux commandes avec confirmation : Annuler, délai expiré,
 // clic d'une autre personne (les étapes « hidden » ne sont pas montrées).
 // Après le clic d'une autre personne, la confirmation ne répond plus : c'est
-// déjà le comportement du bot actuel (collector limité à 1 clic).
+// le comportement du bot d'origine, gardé tel quel (collector limité à 1 clic).
 function confirmOtherSteps(say, prefix, author, other) {
   return [
     { say, as: author, hidden: true },
@@ -279,35 +279,9 @@ function pagerSteps(say, prefix, author, other, firstCaption = "Page 1") {
 const SCENARIOS = [
   // ======================= &help =======================
   {
-    id: "help-niveaux",
+    id: "help",
     command: "help",
-    title: "Selon le niveau d'accès",
-    description: "Chacun ne voit que les commandes auxquelles il a accès, rangées par catégorie.",
-    steps: [
-      { say: "&help", as: "nova", caption: "System+ : toutes les commandes" },
-      { say: "&help", as: "atlas", caption: "System" },
-      { say: "&help", as: "iris", caption: "Owner" },
-      { say: "&help", as: "milo", caption: "Whitelist" },
-      { say: "&help", as: "zephyr", caption: "Sans accès : pas de réponse" },
-    ],
-  },
-  {
-    id: "help-image",
-    command: "help",
-    title: "Avec une image",
-    description: "Avec une image configurée via &helpimage, elle reste tout en haut.",
-    data: (d) => {
-      d["config.json"] = { helpImage: HELP_IMAGE };
-    },
-    steps: [{ say: "&help", as: "milo", caption: "Image configurée avec &helpimage" }],
-  },
-
-  // ============ &help, option avec menu (à valider à part) ============
-  {
-    id: "help-menu",
-    command: "help-menu",
-    build: "variante",
-    title: "Option : help avec menu",
+    title: "Accueil et catégories",
     description:
       "Un accueil avec les catégories, puis un menu déroulant pour ouvrir chaque catégorie (comme le help de Looks).",
     steps: [
@@ -322,12 +296,27 @@ const SCENARIOS = [
     ],
   },
   {
-    id: "help-menu-whitelist",
-    command: "help-menu",
-    build: "variante",
-    title: "Option : vue d'un membre Whitelist",
-    description: "Le menu ne propose que les catégories accessibles.",
-    steps: [{ say: "&help", as: "milo", caption: "Membre Whitelist (menu ouvert)", openMenu: true }],
+    id: "help-niveaux",
+    command: "help",
+    title: "Selon le niveau d'accès",
+    description: "Chacun ne voit que les catégories et les commandes auxquelles il a accès.",
+    steps: [
+      { say: "&help", as: "nova", caption: "System+ : toutes les catégories" },
+      { say: "&help", as: "atlas", caption: "System" },
+      { say: "&help", as: "iris", caption: "Owner" },
+      { say: "&help", as: "milo", caption: "Whitelist (menu ouvert)", openMenu: true },
+      { say: "&help", as: "zephyr", caption: "Sans accès : pas de réponse" },
+    ],
+  },
+  {
+    id: "help-image",
+    command: "help",
+    title: "Avec une image",
+    description: "Avec une image configurée via &helpimage, elle reste tout en haut de l'accueil.",
+    data: (d) => {
+      d["config.json"] = { helpImage: HELP_IMAGE };
+    },
+    steps: [{ say: "&help", as: "milo", caption: "Image configurée avec &helpimage" }],
   },
 
   // ======================= &bl =======================
@@ -885,25 +874,21 @@ const SCENARIOS = [
 
   // ======================= &clearwl =======================
   {
-    id: "clearwl-actuel",
+    id: "clearwl",
     command: "clearwl",
-    // Sert seulement à la vérification (comparé au bot actuel) : pas montré
-    // dans l'aperçu, qui ne montre que le nouveau style.
-    preview: false,
-    title: "Aujourd'hui (inchangé)",
-    description:
-      "Bug du bot actuel, laissé tel quel : clearwl.js est une copie de help.js, donc &clearwl ne répond pas.",
-    steps: [{ say: "&clearwl", as: "nova", caption: "Pas de réponse (bug actuel)" }],
-  },
-  {
-    id: "clearwl-corrige",
-    command: "clearwl",
-    build: "variante",
-    title: "Option : &clearwl corrigé",
-    description: "Sans cette correction, &clearwl ne répond pas. Avec, il fonctionne comme &clearowner et &clearsys.",
+    title: "Confirmation",
+    description: "Confirmation puis résultat.",
     steps: [
       { say: "&clearwl", as: "nova", caption: "Demande de confirmation" },
       { click: "clearwl_confirm", as: "nova", caption: "Après « Confirmer »" },
+    ],
+  },
+  {
+    id: "clearwl-autres",
+    command: "clearwl",
+    title: "Annulation, délai, autre personne",
+    description: "Les autres issues possibles de la confirmation.",
+    steps: [
       ...confirmOtherSteps("&clearwl", "clearwl", "nova", "atlas"),
       { say: "&clearwl", as: "atlas", caption: "Sans accès (System) : pas de réponse" },
     ],
@@ -1000,14 +985,12 @@ const SCENARIOS = [
 // chacune. access = niveau requis par défaut ; locked = réservé au System+,
 // non modifiable avec &change.
 const COMMANDS = [
-  { id: "help", icon: "help", label: "&help", desc: "Liste des commandes selon le niveau d'accès.", access: "Whitelist" },
   {
-    id: "help-menu",
+    id: "help",
     icon: "help",
-    label: "&help · option menu",
-    desc: "Option : le help avec un menu déroulant, comme celui de Looks.",
+    label: "&help",
+    desc: "Accueil par catégories, puis un menu pour ouvrir chacune. Chacun ne voit que ce à quoi il a accès.",
     access: "Whitelist",
-    variant: true,
   },
   { id: "bl", icon: "bl", label: "&bl", desc: "Ajoute à la blacklist (+ ban), affiche la liste, recherche.", access: "Owner" },
   { id: "blsys", icon: "blsys", label: "&blsys", desc: "Ajoute à la blacklist système : seul son auteur peut la retirer.", access: "System" },
@@ -1030,7 +1013,7 @@ const COMMANDS = [
   { id: "sys", icon: "sys", label: "&sys", desc: "Gère les Systems.", access: "System+" },
   { id: "clearowner", icon: "clearowner", label: "&clearowner", desc: "Vide la liste des Owners.", access: "System+" },
   { id: "clearsys", icon: "clearsys", label: "&clearsys", desc: "Vide la liste des Systems.", access: "System+" },
-  { id: "clearwl", icon: "clearwl", label: "&clearwl", desc: "Vide la Whitelist (correction proposée en option).", access: "System+" },
+  { id: "clearwl", icon: "clearwl", label: "&clearwl", desc: "Vide la Whitelist.", access: "System+" },
   { id: "change", icon: "change", label: "&change", desc: "Change le niveau requis d'une commande.", access: "System+", locked: true },
   { id: "permreset", icon: "permreset", label: "&permreset", desc: "Remet les niveaux par défaut.", access: "System+", locked: true },
   { id: "setperm", icon: "setperm", label: "&setperm", desc: "Accès individuel à une commande.", access: "System+", locked: true },

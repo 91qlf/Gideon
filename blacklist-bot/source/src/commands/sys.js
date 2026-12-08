@@ -3,16 +3,9 @@
 // &sys                     -> affiche la liste des Systems (container paginé, 10 par page)
 // Accès géré via src/utils/permissionsManager.js (défaut : System+,
 // modifiable via &change sys <niveau>).
+//
+// Mise en forme : src/utils/ui.js (style commun à tout le bot).
 
-const {
-  ContainerBuilder,
-  TextDisplayBuilder,
-  SeparatorBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-} = require("discord.js");
 const {
   getSystems,
   addSystem,
@@ -20,8 +13,10 @@ const {
 } = require("../utils/systemsManager");
 const { hasCommandAccess } = require("../utils/permissionsManager");
 const { resolveUser } = require("../utils/resolveUser");
+const ui = require("../utils/ui");
 
-const EMOJI_LIST = process.env.EMOJI_LIST || "📜"; // Emoji custom défini dans .env (ex: <:list:123456789012345678>)
+const ICON = "sys";
+const TITLE = "Systems";
 const PAGE_SIZE = 10;
 
 function buildListContainer(systemIds, page, disableButtons = false) {
@@ -32,43 +27,24 @@ function buildListContainer(systemIds, page, disableButtons = false) {
     clamped * PAGE_SIZE + PAGE_SIZE
   );
 
-  const container = new ContainerBuilder();
+  const container = ui.panel(ICON, TITLE, ui.plural(systemIds.length, "System"));
+  ui.separator(container);
 
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`# ${EMOJI_LIST} Liste des Systems`)
+  ui.addText(
+    container,
+    pageIds.length
+      ? pageIds.map((id) => `<@${id}> · \`${id}\``).join("\n")
+      : ui.quote("Aucun System pour le moment.")
   );
 
-  container.addSeparatorComponents(new SeparatorBuilder());
-
-  const listContent = pageIds.length
-    ? pageIds.map((id) => `<@${id}> - \`${id}\``).join("\n")
-    : "*Aucun System pour le moment.*";
-
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(listContent)
-  );
-
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      `-# Page ${clamped + 1}/${totalPages} - Entrées : ${systemIds.length}`
-    )
+  ui.separator(container);
+  ui.addText(
+    container,
+    `-# Page ${clamped + 1}/${totalPages} · ${ui.plural(systemIds.length, "entrée")}`
   );
 
   if (totalPages > 1) {
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`sys_prev_${clamped}`)
-        .setEmoji("⬅️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped === 0),
-      new ButtonBuilder()
-        .setCustomId(`sys_next_${clamped}`)
-        .setEmoji("➡️")
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(disableButtons || clamped >= totalPages - 1)
-    );
-    container.addActionRowComponents(row);
+    container.addActionRowComponents(ui.pager("sys", clamped, totalPages, disableButtons));
   }
 
   return { container, totalPages, clamped };
@@ -89,16 +65,10 @@ module.exports = {
 
     // --- La cible trouvée est un bot : refus explicite ---
     if (isBot) {
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          "Les bots ne peuvent pas être ajoutés à la liste des Systems."
-        )
+      return ui.send(
+        message,
+        ui.failure(ICON, TITLE, "Les bots ne peuvent pas être ajoutés à la liste des Systems.")
       );
-      return message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
     }
 
     // --- Aucune cible valide : affichage de la liste paginée ---
@@ -106,11 +76,7 @@ module.exports = {
       const systemIds = getSystems();
       const { container, totalPages } = buildListContainer(systemIds, 0);
 
-      const sent = await message.channel.send({
-        components: [container],
-        flags: MessageFlags.IsComponentsV2,
-        allowedMentions: { parse: [] },
-      });
+      const sent = await ui.send(message, container);
 
       if (totalPages <= 1) return;
 
@@ -120,10 +86,7 @@ module.exports = {
 
       collector.on("collect", async (interaction) => {
         if (interaction.user.id !== message.author.id) {
-          return interaction.reply({
-            content: "Tu ne peux pas utiliser ces boutons.",
-            ephemeral: true,
-          });
+          return ui.notYours(interaction);
         }
 
         const [, direction, pageStr] = interaction.customId.split("_");
@@ -135,11 +98,7 @@ module.exports = {
           newPage
         );
 
-        await interaction.update({
-          components: [updatedContainer],
-          flags: MessageFlags.IsComponentsV2,
-          allowedMentions: { parse: [] },
-        });
+        await interaction.update(ui.payload(updatedContainer));
       });
 
       collector.on("end", async (collected, reason) => {
@@ -154,11 +113,7 @@ module.exports = {
             lastPage,
             true
           );
-          await sent.edit({
-            components: [disabledContainer],
-            flags: MessageFlags.IsComponentsV2,
-            allowedMentions: { parse: [] },
-          });
+          await sent.edit(ui.payload(disabledContainer));
         } catch {
           // Message probablement supprimé, on ignore
         }
@@ -173,20 +128,12 @@ module.exports = {
 
     if (systemIds.includes(target.id)) {
       removeSystem(target.id);
-      content = `<@${target.id}> a été retiré de la liste des Systems`;
+      content = `<@${target.id}> a été retiré de la liste des Systems.`;
     } else {
       addSystem(target.id);
-      content = `<@${target.id}> a été ajouté à la liste des Systems`;
+      content = `<@${target.id}> a été ajouté à la liste des Systems.`;
     }
 
-    const container = new ContainerBuilder().addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(content)
-    );
-
-    return message.channel.send({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { parse: [] },
-    });
+    return ui.send(message, ui.notice(ICON, TITLE, content));
   },
 };
