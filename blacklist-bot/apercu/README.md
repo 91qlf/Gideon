@@ -25,6 +25,10 @@ Les tracés viennent de [Lucide](https://lucide.dev) (licence ISC, usage libre),
 marge et le même trait que les icônes de Looks. Comme chez Looks, elles sont blanches : on les voit
 mal en thème clair.
 
+Un pack de 8 025 emojis dans le même style (Lucide et Tabler), rangés par thème, est dans
+`blacklist-bot/pack-emojis/`. Voir son `LISEZ-MOI.md` ; il se regénère avec `outils/pack-emojis.js`
+puis `outils/decouper_pack.py`.
+
 Au démarrage, le bot importe tout seul les emojis manquants dans son application (Developer Portal,
 puis ton application, puis Emojis). Il ne le fait qu'une fois, et ils marchent ensuite sur tous les
 serveurs. Si un emoji ne peut pas être importé, le bot fonctionne pareil, simplement sans cette icône.

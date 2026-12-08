@@ -99,7 +99,7 @@ async function generate(iconsDir, outDir) {
   console.log(`${EMOJIS.length} emojis générés dans ${outDir}`);
 }
 
-module.exports = { EMOJIS, buildSvg, iconBody };
+module.exports = { EMOJIS, buildSvg, iconBody, STYLE: { COLOR, SIZE, PAD, STROKE, VIEW } };
 
 if (require.main === module) {
   const [iconsDir, outDir] = process.argv.slice(2);
