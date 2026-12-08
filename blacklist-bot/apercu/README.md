@@ -8,7 +8,7 @@ prêt ici et sera appliqué seulement après ton « oui ».
 | Chemin | Contenu |
 | --- | --- |
 | `photos/` | Une photo par commande avec **tous** ses cas (réussites, refus, listes vides ou sur plusieurs pages, confirmations, absence de réponse…), plus la planche d'emojis. `&bl` a 26 cas : il est coupé en 3 photos pour rester lisible. |
-| `apercu.html` | Les mêmes écrans dans une page à ouvrir dans un navigateur. Sous chaque scénario, « Voir l'avant » montre le rendu actuel du bot. |
+| `apercu.html` | Les mêmes écrans dans une page à ouvrir dans un navigateur. |
 | `emojis/` | Les 28 emojis : PNG 128×128, blancs sur fond transparent (sources SVG dans `emojis/svg/`). |
 | `proposition/src/` | Les fichiers du bot restylés, avec la même arborescence que `source/src/`. |
 | `variantes/` | 2 options : `help-menu.js` (help avec menu déroulant, comme celui de Looks) et `clearwl.js` (correction du bug de `&clearwl`). |
@@ -45,9 +45,10 @@ mal en thème clair.
 - les events, les pings et les logs console.
 
 C'est vérifié automatiquement. `outils/generer.js` fait tourner le bot actuel et le bot restylé sur
-les mêmes 53 scénarios (192 écrans en tout, variantes comprises), avec un faux Discord, puis compare
+les mêmes 53 scénarios, avec un faux Discord, puis compare
 tout ce qu'ils font. Résultat : 53/53 identiques. Les 3 scénarios des variantes ne sont pas comparés,
-puisqu'elles changent volontairement le fonctionnement.
+puisqu'elles changent volontairement le fonctionnement. Les photos et la page ne montrent que le
+nouveau style (191 écrans) : la comparaison avec le bot actuel reste dans `outils/generer.js`.
 
 Ce que les photos montrent aussi, et qui existe déjà dans le bot actuel : quand quelqu'un d'autre
 que l'auteur clique sur « Confirmer » ou « Annuler », il reçoit « Tu ne peux pas utiliser ces

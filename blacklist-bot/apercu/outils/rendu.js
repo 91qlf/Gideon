@@ -440,9 +440,6 @@ h2.sec-title .emoji{width:34px;height:34px}
 .chan{color:var(--muted);font-weight:600;font-size:12px;padding:10px 16px 2px;border-top:1px solid #26262b;margin-top:8px}
 .chan:first-child{border-top:0;margin-top:0;padding-top:2px}
 .noreply{color:var(--time);font-style:italic;padding:4px 16px 0 72px;font-size:13px}
-details.avant{margin-top:14px}
-details.avant summary{cursor:pointer;color:var(--muted);font-size:13px}
-details.avant .frame .chat{opacity:.95}
 
 /* --- Messages façon Discord --- */
 .msg{position:relative;padding:6px 16px 4px 16px}
@@ -563,15 +560,16 @@ function emojiSection() {
   return html;
 }
 
+// L'aperçu ne montre que le nouveau style : un scénario « preview: false »
+// sert seulement à la vérification (comparaison avec le bot actuel).
+const shown = (r) => r.scenario.preview !== false;
+
 function badge(r) {
-  if (r.diffs === null) return `<span class="badge var">Variante (optionnelle)</span>`;
-  if (r.diffs.length) return `<span class="badge ko">Différence : ${esc(r.diffs.join(", "))}</span>`;
-  return `<span class="badge ok">✓ Fonctionnement identique</span>`;
+  return r.diffs === null ? `<span class="badge var">Option (à valider)</span>` : "";
 }
 
-function page(results, emojiDir) {
-  const compared = results.filter((r) => r.diffs !== null);
-  const same = compared.filter((r) => r.diffs.length === 0).length;
+function page(allResults, emojiDir) {
+  const results = allResults.filter(shown);
   const frames = results.reduce((n, r) => n + r.run.frames.filter((f) => !f.hidden).length, 0);
   const warnings = results.flatMap((r) => [...r.run.effects.errors, ...r.run.effects.warnings].map((w) => `${r.scenario.id} : ${w}`));
 
@@ -579,16 +577,14 @@ function page(results, emojiDir) {
   body += `<span class="pill wait">En attente de ta validation</span>`;
   body += `<h1>Nouveau style du bot · aperçu</h1>`;
   body +=
-    `<p>Tout ce que tu vois ici est généré en faisant tourner le <b>vrai code</b> du bot (version restylée) sur un faux Discord, avec des pseudos et des ID inventés. ` +
-    `Rien n'est appliqué au bot tant que tu n'as pas dit <b>oui</b>.</p>`;
+    `<p>Tout ce que tu vois ici est généré en faisant tourner le <b>vrai code</b> du bot restylé sur un faux Discord, avec des pseudos et des ID inventés. ` +
+    `Seul l'affichage change, le fonctionnement reste le même. Rien n'est appliqué au bot tant que tu n'as pas dit <b>oui</b>.</p>`;
   body += `<div class="stats">`;
   body += `<div class="stat"><b>${EMOJIS.length}</b><span>emojis</span></div>`;
   body += `<div class="stat"><b>${COMMANDS.filter((c) => c.id !== "erreur" && !c.variant).length}</b><span>commandes + l'erreur générique</span></div>`;
-  body += `<div class="stat"><b>${results.length}</b><span>scénarios · ${frames} écrans</span></div>`;
-  body += `<div class="stat"><b>${same}/${compared.length}</b><span>fonctionnement identique à l'original</span></div>`;
+  body += `<div class="stat"><b>${frames}</b><span>écrans, tous les cas compris</span></div>`;
   body += `</div>`;
   if (warnings.length) body += `<div class="note"><b>Avertissements :</b><br>${warnings.map(esc).join("<br>")}</div>`;
-  body += `<p>« Fonctionnement identique » = mêmes fichiers de données écrits, mêmes bans/débans, mêmes boutons (ids), mêmes events, mêmes pings et mêmes logs que le bot actuel, pour le même scénario. Sous chaque scénario, « Voir l'avant » montre le rendu actuel.</p>`;
   body += `<p>Les mêmes écrans existent en images, une par commande avec tous ses cas, dans <code>apercu/photos/</code>.</p>`;
   body += `<nav class="toc"><a href="#emojis">Emojis</a>${COMMANDS.map((c) => `<a href="#cmd-${c.id}">${emojiSpan(c.icon)}${esc(c.label)}</a>`).join("")}</nav>`;
   body += `</div>`;
@@ -605,9 +601,6 @@ function page(results, emojiDir) {
         `<p class="sc-desc">${esc(r.scenario.description)}</p></div>${badge(r)}</div>` +
         framesHtml(r.run.frames) +
         `</div>`;
-      if (r.original) {
-        body += `<details class="avant"><summary>Voir l'avant (bot actuel) pour « ${esc(r.scenario.title)} »</summary>${framesHtml(r.original.frames)}</details>`;
-      }
     }
     body += `</section>`;
   }
@@ -637,7 +630,7 @@ function accessText(cmd) {
 }
 
 function photoSection(cmd, results) {
-  const rs = results.filter((r) => r.scenario.command === cmd.id);
+  const rs = results.filter((r) => r.scenario.command === cmd.id && shown(r));
   let n = 0;
   let cards = "";
   rs.forEach((r, g) => {
@@ -646,7 +639,7 @@ function photoSection(cmd, results) {
       n++;
       const group =
         i === 0
-          ? `<div class="grp"><span>${esc(r.scenario.title)}</span>${r.diffs === null ? `<span class="badge var">Variante (optionnelle)</span>` : ""}</div>` +
+          ? `<div class="grp"><span>${esc(r.scenario.title)}</span>${badge(r)}</div>` +
             `<div class="grp-d">${esc(r.scenario.description)}</div>`
           : "";
       cards +=
@@ -655,18 +648,10 @@ function photoSection(cmd, results) {
     });
   });
 
-  const compared = rs.filter((r) => r.diffs !== null);
-  const variants = rs.filter((r) => r.diffs === null);
   const pills = [`<span class="pill plain">${n} cas</span>`];
   if (cmd.access) pills.push(`<span class="pill plain">${esc(accessText(cmd))}</span>`);
-  if (compared.length) {
-    pills.push(
-      compared.every((r) => r.diffs.length === 0)
-        ? `<span class="pill ok">✓ Fonctionnement identique au bot actuel</span>`
-        : `<span class="pill ko">Différence de fonctionnement</span>`
-    );
-  }
-  if (variants.length) pills.push(`<span class="pill var">${compared.length ? "+ variante optionnelle" : "Variante optionnelle"}</span>`);
+  if (rs.some((r) => r.diffs !== null)) pills.push(`<span class="pill wait">En attente de ta validation</span>`);
+  if (rs.some((r) => r.diffs === null)) pills.push(`<span class="pill var">Option à valider</span>`);
 
   return (
     `<section class="photo" id="ph-${cmd.id}">` +
@@ -674,7 +659,7 @@ function photoSection(cmd, results) {
     `<div class="ph-desc">${esc(cmd.desc)}</div></div></header>` +
     `<div class="ph-pills">${pills.join("")}</div>` +
     `<div class="cases">${cards}</div>` +
-    `<footer class="ph-foot">Nouveau style, pas encore appliqué · rendu obtenu en faisant tourner le vrai code du bot · pseudos et ID fictifs</footer>` +
+    `<footer class="ph-foot">Nouveau style, en attente de ta validation · rendu avec le vrai code du bot restylé · pseudos et ID fictifs</footer>` +
     `</section>`
   );
 }
@@ -812,7 +797,7 @@ async function render({ results, apercuDir, workDir, withImages }) {
   let i = 0;
   let written = 1;
   for (const cmd of COMMANDS) {
-    if (!results.some((r) => r.scenario.command === cmd.id)) continue;
+    if (!results.some((r) => r.scenario.command === cmd.id && shown(r))) continue;
     i++;
     const shots = await layoutPhoto(photos, `ph-${cmd.id}`);
     for (const [k, shot] of shots.entries()) {

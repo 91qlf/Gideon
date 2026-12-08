@@ -250,7 +250,7 @@ const banFailsOnStaff = (guilds) =>
 // clic d'une autre personne (les étapes « hidden » ne sont pas montrées).
 // Après le clic d'une autre personne, la confirmation ne répond plus : c'est
 // déjà le comportement du bot actuel (collector limité à 1 clic).
-function confirmOtherSteps(say, prefix, author, other, note = "déjà le cas aujourd'hui") {
+function confirmOtherSteps(say, prefix, author, other) {
   return [
     { say, as: author, hidden: true },
     { click: `${prefix}_cancel`, as: author, caption: "Après « Annuler »" },
@@ -261,7 +261,7 @@ function confirmOtherSteps(say, prefix, author, other, note = "déjà le cas auj
     {
       click: `${prefix}_confirm`,
       as: author,
-      caption: `Ensuite, les boutons ne répondent plus (${note})`,
+      caption: "Ensuite, les boutons ne répondent plus",
     },
   ];
 }
@@ -302,14 +302,14 @@ const SCENARIOS = [
     steps: [{ say: "&help", as: "milo", caption: "Image configurée avec &helpimage" }],
   },
 
-  // ============ &help, variante avec menu (optionnelle) ============
+  // ============ &help, option avec menu (à valider à part) ============
   {
     id: "help-menu",
     command: "help-menu",
     build: "variante",
-    title: "Variante : help avec menu",
+    title: "Option : help avec menu",
     description:
-      "Variante optionnelle : un accueil avec les catégories, puis un menu déroulant pour ouvrir chaque catégorie (comme le help de Looks).",
+      "Un accueil avec les catégories, puis un menu déroulant pour ouvrir chaque catégorie (comme le help de Looks).",
     steps: [
       { say: "&help", as: "nova", caption: "Accueil (menu ouvert pour montrer les choix)", openMenu: true },
       { select: { id: "help_menu", values: ["blacklist"] }, as: "nova", caption: "Catégorie « Blacklist »" },
@@ -325,7 +325,7 @@ const SCENARIOS = [
     id: "help-menu-whitelist",
     command: "help-menu",
     build: "variante",
-    title: "Variante : vue d'un membre Whitelist",
+    title: "Option : vue d'un membre Whitelist",
     description: "Le menu ne propose que les catégories accessibles.",
     steps: [{ say: "&help", as: "milo", caption: "Membre Whitelist (menu ouvert)", openMenu: true }],
   },
@@ -731,11 +731,7 @@ const SCENARIOS = [
       { say: "&clearinfo", as: "nova", caption: "Sans cible : rappel d'utilisation" },
       { say: `&clearinfo ${m("kaio")}`, as: "nova", hidden: true },
       { click: "clearinfo_confirm", as: "atlas", caption: "Quelqu'un d'autre clique" },
-      {
-        click: "clearinfo_confirm",
-        as: "nova",
-        caption: "Ensuite, les boutons ne répondent plus (déjà le cas aujourd'hui)",
-      },
+      { click: "clearinfo_confirm", as: "nova", caption: "Ensuite, les boutons ne répondent plus" },
       { say: `&clearinfo ${m("vex")}`, as: "atlas", caption: "Sans accès (System) : pas de réponse" },
     ],
   },
@@ -891,6 +887,9 @@ const SCENARIOS = [
   {
     id: "clearwl-actuel",
     command: "clearwl",
+    // Sert seulement à la vérification (comparé au bot actuel) : pas montré
+    // dans l'aperçu, qui ne montre que le nouveau style.
+    preview: false,
     title: "Aujourd'hui (inchangé)",
     description:
       "Bug du bot actuel, laissé tel quel : clearwl.js est une copie de help.js, donc &clearwl ne répond pas.",
@@ -900,12 +899,12 @@ const SCENARIOS = [
     id: "clearwl-corrige",
     command: "clearwl",
     build: "variante",
-    title: "Variante : &clearwl corrigé",
-    description: "Correction optionnelle : &clearwl fonctionnerait comme &clearowner et &clearsys.",
+    title: "Option : &clearwl corrigé",
+    description: "Sans cette correction, &clearwl ne répond pas. Avec, il fonctionne comme &clearowner et &clearsys.",
     steps: [
       { say: "&clearwl", as: "nova", caption: "Demande de confirmation" },
       { click: "clearwl_confirm", as: "nova", caption: "Après « Confirmer »" },
-      ...confirmOtherSteps("&clearwl", "clearwl", "nova", "atlas", "comme pour &clearowner aujourd'hui"),
+      ...confirmOtherSteps("&clearwl", "clearwl", "nova", "atlas"),
       { say: "&clearwl", as: "atlas", caption: "Sans accès (System) : pas de réponse" },
     ],
   },
@@ -973,7 +972,7 @@ const SCENARIOS = [
     steps: [
       { say: "&helpimage", as: "nova", caption: "Aucune image" },
       { say: `&helpimage ${HELP_IMAGE}`, as: "nova", caption: "Nouvelle image (avec aperçu)" },
-      { say: "&helpimage", as: "nova", caption: "Image actuelle" },
+      { say: "&helpimage", as: "nova", caption: "Afficher l'image configurée" },
       { say: "&helpimage banniere", as: "nova", caption: "Lien invalide" },
       { say: "&helpimage clear", as: "nova", caption: "Retrait" },
       { say: "&helpimage clear", as: "atlas", caption: "Pas System+ : pas de réponse" },
@@ -1005,8 +1004,8 @@ const COMMANDS = [
   {
     id: "help-menu",
     icon: "help",
-    label: "&help · variante menu",
-    desc: "Variante optionnelle du help, avec un menu déroulant (comme Looks).",
+    label: "&help · option menu",
+    desc: "Option : le help avec un menu déroulant, comme celui de Looks.",
     access: "Whitelist",
     variant: true,
   },
@@ -1031,7 +1030,7 @@ const COMMANDS = [
   { id: "sys", icon: "sys", label: "&sys", desc: "Gère les Systems.", access: "System+" },
   { id: "clearowner", icon: "clearowner", label: "&clearowner", desc: "Vide la liste des Owners.", access: "System+" },
   { id: "clearsys", icon: "clearsys", label: "&clearsys", desc: "Vide la liste des Systems.", access: "System+" },
-  { id: "clearwl", icon: "clearwl", label: "&clearwl", desc: "Vide la Whitelist.", access: "System+" },
+  { id: "clearwl", icon: "clearwl", label: "&clearwl", desc: "Vide la Whitelist (correction proposée en option).", access: "System+" },
   { id: "change", icon: "change", label: "&change", desc: "Change le niveau requis d'une commande.", access: "System+", locked: true },
   { id: "permreset", icon: "permreset", label: "&permreset", desc: "Remet les niveaux par défaut.", access: "System+", locked: true },
   { id: "setperm", icon: "setperm", label: "&setperm", desc: "Accès individuel à une commande.", access: "System+", locked: true },
