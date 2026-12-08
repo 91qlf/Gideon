@@ -7,8 +7,8 @@ prêt ici et sera appliqué seulement après ton « oui ».
 
 | Chemin | Contenu |
 | --- | --- |
-| `apercu.html` | La page d'aperçu, à ouvrir dans un navigateur : les 28 emojis, puis chaque commande dans tous ses cas. Sous chaque cas, « Voir l'avant » montre le rendu actuel. |
-| `rendus/` | Les mêmes écrans en images PNG : la planche d'emojis et une image par scénario. |
+| `photos/` | Une photo par commande avec **tous** ses cas (réussites, refus, listes vides ou sur plusieurs pages, confirmations, absence de réponse…), plus la planche d'emojis. `&bl` a 26 cas : il est coupé en 3 photos pour rester lisible. |
+| `apercu.html` | Les mêmes écrans dans une page à ouvrir dans un navigateur. Sous chaque scénario, « Voir l'avant » montre le rendu actuel du bot. |
 | `emojis/` | Les 28 emojis : PNG 128×128, blancs sur fond transparent (sources SVG dans `emojis/svg/`). |
 | `proposition/src/` | Les fichiers du bot restylés, avec la même arborescence que `source/src/`. |
 | `variantes/` | 2 options : `help-menu.js` (help avec menu déroulant, comme celui de Looks) et `clearwl.js` (correction du bug de `&clearwl`). |
@@ -45,8 +45,14 @@ mal en thème clair.
 - les events, les pings et les logs console.
 
 C'est vérifié automatiquement. `outils/generer.js` fait tourner le bot actuel et le bot restylé sur
-les mêmes 29 scénarios, avec un faux Discord, puis compare tout ce qu'ils font. Résultat : 29/29
-identiques.
+les mêmes 53 scénarios (192 écrans en tout, variantes comprises), avec un faux Discord, puis compare
+tout ce qu'ils font. Résultat : 53/53 identiques. Les 3 scénarios des variantes ne sont pas comparés,
+puisqu'elles changent volontairement le fonctionnement.
+
+Ce que les photos montrent aussi, et qui existe déjà dans le bot actuel : quand quelqu'un d'autre
+que l'auteur clique sur « Confirmer » ou « Annuler », il reçoit « Tu ne peux pas utiliser ces
+boutons », mais la confirmation ne répond plus ensuite, même pour l'auteur (le collector s'arrête au
+premier clic). Ce n'est pas corrigé ici, pour ne rien changer au fonctionnement.
 
 **Ce qui s'affiche un peu différemment, volontairement :**
 
@@ -91,7 +97,7 @@ cd blacklist-bot/apercu/outils
 NODE_PATH=../../source/node_modules node generer.js --sans-images
 ```
 
-Sans `--sans-images`, les PNG de `rendus/` sont aussi refaits. Il faut alors Playwright avec
+Sans `--sans-images`, les photos de `photos/` sont aussi refaites. Il faut alors Playwright avec
 Chromium, plus python3 et Pillow pour compresser les images.
 
 Pour refaire les emojis, il faut Playwright et le paquet `lucide-static` :

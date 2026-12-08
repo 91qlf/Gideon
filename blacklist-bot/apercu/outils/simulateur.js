@@ -304,7 +304,8 @@ function createContext({ fixture, botDir }) {
     ctx.effects.ops.push(entry);
   };
 
-  // --- Guildes (serveurs) : bans en mémoire ---
+  // --- Guildes (serveurs) : bans en mémoire. banFails : le ban échoue
+  // sur ce serveur avec ce message d'erreur. ---
   const guilds = new Collection();
   for (const g of fixture.guilds) {
     const bans = new Set(g.bans || []);
@@ -316,6 +317,10 @@ function createContext({ fixture, botDir }) {
         me,
         fetchMe: async () => me,
         ban: async (userId, options) => {
+          if (g.banFails) {
+            ctx.effects.calls.push(`ban ${userId} sur « ${g.name} » : échec (${g.banFails})`);
+            throw new Error(g.banFails);
+          }
           ctx.effects.calls.push(`ban ${userId} sur « ${g.name} » : ${options?.reason ?? ""}`);
           bans.add(userId);
         },
@@ -674,7 +679,9 @@ async function runScenario({ botDir, fixture, scenario }) {
   Object.assign(process.env, fixture.env, scenario.env || {});
   clock.now = fixture.now;
 
-  const ctx = createContext({ fixture, botDir });
+  // Un scénario peut modifier les serveurs (ex : ban qui échoue sur l'un d'eux).
+  const scenarioFixture = scenario.guilds ? { ...fixture, guilds: scenario.guilds(clone(fixture.guilds)) } : fixture;
+  const ctx = createContext({ fixture: scenarioFixture, botDir });
   ctx.botRequire = (rel) => require(path.join(botDir, rel));
   const restore = captureConsole(ctx);
 

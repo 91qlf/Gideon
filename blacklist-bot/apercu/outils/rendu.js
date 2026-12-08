@@ -2,7 +2,7 @@
 // Transforme les résultats du simulateur en une page HTML autonome
 // (apercu.html) qui imite l'affichage de Discord en thème sombre, avec les
 // couleurs et tailles relevées sur les captures de Looks. Optionnellement,
-// exporte une image PNG par scénario (apercu/rendus/).
+// exporte une photo PNG par commande, avec tous ses cas (apercu/photos/).
 
 "use strict";
 
@@ -324,7 +324,9 @@ function message(m, frame) {
   );
 }
 
-function frameHtml(frame, index) {
+// Contenu du salon après une étape : messages du bot (et de la personne),
+// ou une note quand le bot ne répond rien.
+function chatHtml(frame) {
   let html = "";
   let channel = null;
   for (const m of frame.messages) {
@@ -338,21 +340,36 @@ function frameHtml(frame, index) {
     html += `<div class="noreply">Le bot ne répond rien.</div>`;
   }
   if (frame.interactionFailed) {
-    html += `<div class="noreply">Discord affiche « Échec de l'interaction » à la personne qui a cliqué.</div>`;
+    html += `<div class="noreply">Rien ne se passe : Discord affiche « Échec de l'interaction » à la personne qui a cliqué.</div>`;
   }
-  const who = frame.action.as ? ` · ${esc(frame.action.as)}` : "";
-  const what =
-    frame.action.type === "say"
-      ? `tape <code>${esc(frame.action.text.replace(/<@!?(\d+)>/g, (s, id) => `@${USER_BY_ID.get(id)?.globalName ?? id}`))}</code>`
-      : frame.action.type === "click"
-        ? "clique sur un bouton"
-        : frame.action.type === "select"
-          ? "choisit dans le menu"
-          : "délai écoulé";
+  return html;
+}
+
+// « Iris tape &bl @Zephyr … », « Nova clique sur « Confirmer » »…
+function actionHtml(frame) {
+  const a = frame.action;
+  let what;
+  if (a.type === "say") {
+    what = `tape <code>${esc(a.text.replace(/<@!?(\d+)>/g, (s, id) => `@${USER_BY_ID.get(id)?.globalName ?? id}`))}</code>`;
+  } else if (a.type === "click") {
+    if (/_confirm$/.test(a.id)) what = "clique sur « Confirmer »";
+    else if (/_cancel$/.test(a.id)) what = "clique sur « Annuler »";
+    else if (/_next_\d+$/.test(a.id)) what = "clique sur ›";
+    else if (/_prev_\d+$/.test(a.id)) what = "clique sur ‹";
+    else what = "clique sur un bouton";
+  } else if (a.type === "select") {
+    what = "choisit dans le menu";
+  } else {
+    what = "délai écoulé";
+  }
+  return `${a.as ? `${esc(a.as)} ` : ""}${what}`;
+}
+
+function frameHtml(frame, index) {
   return (
     `<div class="frame"><div class="cap"><span class="num">${index}</span>` +
-    `<span class="cap-t">${esc(frame.caption || "")}</span><span class="cap-a">${frame.action.as ? esc(frame.action.as) + " " : ""}${what}</span></div>` +
-    `<div class="chat">${html}</div></div>`
+    `<span class="cap-t">${esc(frame.caption || "")}</span><span class="cap-a">${actionHtml(frame)}</span></div>` +
+    `<div class="chat">${chatHtml(frame)}</div></div>`
   );
 }
 
@@ -566,21 +583,22 @@ function page(results, emojiDir) {
     `Rien n'est appliqué au bot tant que tu n'as pas dit <b>oui</b>.</p>`;
   body += `<div class="stats">`;
   body += `<div class="stat"><b>${EMOJIS.length}</b><span>emojis</span></div>`;
-  body += `<div class="stat"><b>${COMMANDS.length - 1}</b><span>commandes + l'erreur générique</span></div>`;
+  body += `<div class="stat"><b>${COMMANDS.filter((c) => c.id !== "erreur" && !c.variant).length}</b><span>commandes + l'erreur générique</span></div>`;
   body += `<div class="stat"><b>${results.length}</b><span>scénarios · ${frames} écrans</span></div>`;
   body += `<div class="stat"><b>${same}/${compared.length}</b><span>fonctionnement identique à l'original</span></div>`;
   body += `</div>`;
   if (warnings.length) body += `<div class="note"><b>Avertissements :</b><br>${warnings.map(esc).join("<br>")}</div>`;
   body += `<p>« Fonctionnement identique » = mêmes fichiers de données écrits, mêmes bans/débans, mêmes boutons (ids), mêmes events, mêmes pings et mêmes logs que le bot actuel, pour le même scénario. Sous chaque scénario, « Voir l'avant » montre le rendu actuel.</p>`;
-  body += `<nav class="toc"><a href="#emojis">Emojis</a>${COMMANDS.map(([cmd]) => `<a href="#cmd-${cmd}">${EMOJI_NAMES.has(cmd) ? emojiSpan(cmd) : ""}${cmd === "erreur" ? "Erreur" : `&amp;${cmd}`}</a>`).join("")}</nav>`;
+  body += `<p>Les mêmes écrans existent en images, une par commande avec tous ses cas, dans <code>apercu/photos/</code>.</p>`;
+  body += `<nav class="toc"><a href="#emojis">Emojis</a>${COMMANDS.map((c) => `<a href="#cmd-${c.id}">${emojiSpan(c.icon)}${esc(c.label)}</a>`).join("")}</nav>`;
   body += `</div>`;
 
   body += emojiSection();
 
-  for (const [cmd, desc] of COMMANDS) {
-    const rs = results.filter((r) => r.scenario.command === cmd);
+  for (const cmd of COMMANDS) {
+    const rs = results.filter((r) => r.scenario.command === cmd.id);
     if (!rs.length) continue;
-    body += `<section id="cmd-${cmd}"><h2 class="sec-title">${EMOJI_NAMES.has(cmd) ? emojiSpan(cmd) : emojiSpan("ui_error")}${cmd === "erreur" ? "Erreur générique" : `&amp;${cmd}`}</h2><p class="sec-desc">${esc(desc)}</p>`;
+    body += `<section id="cmd-${cmd.id}"><h2 class="sec-title">${emojiSpan(cmd.icon)}${esc(cmd.label)}</h2><p class="sec-desc">${esc(cmd.desc)}</p>`;
     for (const r of rs) {
       body +=
         `<div class="scenario" id="sc-${r.scenario.id}"><div class="sc-head"><div><div class="sc-title">${esc(r.scenario.title)}</div>` +
@@ -601,32 +619,211 @@ function page(results, emojiDir) {
   );
 }
 
-async function render({ results, apercuDir, withImages }) {
+// ------------------------------------------------------------------
+// Photos : une image par commande, avec tous ses cas en colonnes
+// ------------------------------------------------------------------
+
+const COL_W = 720; // largeur d'une colonne : les containers gardent leurs 600 px de Discord
+const COL_GAP = 16;
+const PHOTO_PAD = 28;
+const PHOTO_RATIO = 1.6; // 1 colonne tant que la photo fait moins de 1,6 × sa largeur en hauteur
+const PHOTO_MAX_H = 2800; // au-delà (en 2 colonnes), la commande est coupée en plusieurs photos
+
+function accessText(cmd) {
+  if (!cmd.access) return "";
+  if (cmd.locked) return "Accès : System+ uniquement";
+  if (cmd.access === "System+") return "Accès par défaut : System+";
+  return `Accès par défaut : ${cmd.access} et plus`;
+}
+
+function photoSection(cmd, results) {
+  const rs = results.filter((r) => r.scenario.command === cmd.id);
+  let n = 0;
+  let cards = "";
+  rs.forEach((r, g) => {
+    const frames = r.run.frames.filter((f) => !f.hidden);
+    frames.forEach((f, i) => {
+      n++;
+      const group =
+        i === 0
+          ? `<div class="grp"><span>${esc(r.scenario.title)}</span>${r.diffs === null ? `<span class="badge var">Variante (optionnelle)</span>` : ""}</div>` +
+            `<div class="grp-d">${esc(r.scenario.description)}</div>`
+          : "";
+      cards +=
+        `<div class="case" data-group="${g}">${group}<div class="cap"><span class="num">${n}</span><span class="cap-t">${esc(f.caption)}</span></div>` +
+        `<div class="cap-a">${actionHtml(f)}</div><div class="chat">${chatHtml(f)}</div></div>`;
+    });
+  });
+
+  const compared = rs.filter((r) => r.diffs !== null);
+  const variants = rs.filter((r) => r.diffs === null);
+  const pills = [`<span class="pill plain">${n} cas</span>`];
+  if (cmd.access) pills.push(`<span class="pill plain">${esc(accessText(cmd))}</span>`);
+  if (compared.length) {
+    pills.push(
+      compared.every((r) => r.diffs.length === 0)
+        ? `<span class="pill ok">✓ Fonctionnement identique au bot actuel</span>`
+        : `<span class="pill ko">Différence de fonctionnement</span>`
+    );
+  }
+  if (variants.length) pills.push(`<span class="pill var">${compared.length ? "+ variante optionnelle" : "Variante optionnelle"}</span>`);
+
+  return (
+    `<section class="photo" id="ph-${cmd.id}">` +
+    `<header class="ph-head"><div class="ph-icon">${emojiSpan(cmd.icon)}</div><div><div class="ph-title">${esc(cmd.label)}<span class="ph-part"></span></div>` +
+    `<div class="ph-desc">${esc(cmd.desc)}</div></div></header>` +
+    `<div class="ph-pills">${pills.join("")}</div>` +
+    `<div class="cases">${cards}</div>` +
+    `<footer class="ph-foot">Nouveau style, pas encore appliqué · rendu obtenu en faisant tourner le vrai code du bot · pseudos et ID fictifs</footer>` +
+    `</section>`
+  );
+}
+
+const PHOTO_CSS = `
+body.photos{background:#08080a}
+.photo{background:var(--page);padding:${PHOTO_PAD}px;margin:0 0 40px;width:${COL_W + 2 * PHOTO_PAD}px}
+.ph-head{display:flex;align-items:center;gap:16px}
+.ph-icon{flex:none;width:64px;height:64px;border-radius:14px;background:var(--ctr);border:1px solid var(--ctr-border);display:flex;align-items:center;justify-content:center}
+.ph-icon .emoji{width:40px;height:40px}
+.ph-title{font-size:30px;font-weight:800;color:var(--strong);line-height:1.15}
+.ph-part{color:var(--muted);font-weight:600}
+.ph-desc{color:var(--muted);font-size:15px;margin-top:4px}
+.ph-pills{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 20px}
+.ph-pills .pill{margin:0;font-size:12.5px;padding:4px 11px}
+.pill.plain{background:var(--card);border:1px solid var(--card-border);color:var(--text)}
+.pill.ko{background:#3d1a1a;color:#ff8a8a}
+.cases{column-gap:${COL_GAP}px;column-fill:balance}
+.case{display:block;break-inside:avoid;background:var(--card);border:1px solid var(--card-border);border-radius:12px;padding:12px;margin:0 0 ${COL_GAP}px}
+.case .cap{margin:0}
+.case .cap-a{color:var(--time);font-size:12.5px;margin:2px 0 8px 28px}
+.grp{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9a9ba2}
+.grp .badge{text-transform:none;letter-spacing:0}
+.grp-d{color:var(--time);font-size:12.5px;margin:2px 0 10px;line-height:1.4}
+.ph-foot{color:var(--time);font-size:12px}
+`;
+
+function photosPage(results, emojiDir) {
+  const sections = COMMANDS.map((c) => photoSection(c, results)).join("");
+  return (
+    `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">` +
+    `<title>Photos par commande · bot Blacklist</title><style>${css(emojiDir)}${PHOTO_CSS}</style></head>` +
+    `<body class="photos">${sections}</body></html>`
+  );
+}
+
+// Met en page la photo d'une commande (dans le navigateur) : 1 colonne si
+// elle est courte, sinon 2. Si elle reste trop haute, elle est coupée en
+// plusieurs photos (1/2, 2/2…), sans jamais couper un groupe de cas.
+// Renvoie la liste des photos à capturer.
+async function layoutPhoto(pageObj, id) {
+  return pageObj.evaluate(
+    ({ id, COL_W, COL_GAP, PHOTO_PAD, PHOTO_RATIO, PHOTO_MAX_H }) => {
+      const el = document.getElementById(id);
+      const setColumns = (section, n) => {
+        const width = n * COL_W + (n - 1) * COL_GAP + 2 * PHOTO_PAD;
+        section.style.width = `${width}px`;
+        section.querySelector(".cases").style.columnCount = String(n);
+        return { id: section.id, columns: n, width, height: Math.ceil(section.getBoundingClientRect().height) };
+      };
+
+      const one = setColumns(el, 1);
+      const cards = [...el.querySelectorAll(".case")];
+      if (one.height <= PHOTO_RATIO * one.width || cards.length < 2) return [one];
+      const two = setColumns(el, 2);
+      if (two.height <= PHOTO_MAX_H) return [two];
+
+      // Trop haute : on regroupe les cas par groupe (scénario), on mesure
+      // chaque groupe sur une colonne, puis on répartit les groupes dans le
+      // moins de photos possible, de tailles proches.
+      setColumns(el, 1);
+      const groups = [];
+      for (const card of cards) {
+        const h = card.getBoundingClientRect().height + COL_GAP;
+        const last = groups[groups.length - 1];
+        if (last && last.key === card.dataset.group) {
+          last.cards.push(card);
+          last.h += h;
+        } else {
+          groups.push({ key: card.dataset.group, cards: [card], h });
+        }
+      }
+      const chrome = one.height - el.querySelector(".cases").getBoundingClientRect().height;
+      const total = groups.reduce((sum, g) => sum + g.h, 0);
+      const count = Math.ceil(total / (2 * (PHOTO_MAX_H - chrome) * 0.92));
+      const target = total / count;
+      const parts = [];
+      let current = [];
+      let sum = 0;
+      for (const g of groups) {
+        if (current.length && sum + g.h / 2 > target && parts.length < count - 1) {
+          parts.push(current);
+          current = [];
+          sum = 0;
+        }
+        current.push(g);
+        sum += g.h;
+      }
+      parts.push(current);
+
+      const out = parts.map((part, i) => {
+        const section = el.cloneNode(true);
+        section.id = `${id}-${i + 1}`;
+        section.querySelector(".ph-part").textContent = ` · ${i + 1}/${parts.length}`;
+        const cases = section.querySelector(".cases");
+        cases.innerHTML = "";
+        for (const g of part) for (const card of g.cards) cases.appendChild(card.cloneNode(true));
+        el.parentNode.insertBefore(section, el);
+        return setColumns(section, 2);
+      });
+      el.style.display = "none";
+      return out;
+    },
+    { id, COL_W, COL_GAP, PHOTO_PAD, PHOTO_RATIO, PHOTO_MAX_H }
+  );
+}
+
+async function render({ results, apercuDir, workDir, withImages }) {
   const emojiDir = path.join(apercuDir, "emojis");
   const htmlPath = path.join(apercuDir, "apercu.html");
   fs.writeFileSync(htmlPath, page(results, emojiDir));
   console.log(`Page écrite : ${htmlPath}`);
+
+  const photosPath = path.join(workDir, "photos.html");
+  fs.writeFileSync(photosPath, photosPage(results, emojiDir));
   if (!withImages) return;
 
   const { chromium } = require("playwright");
-  const outDir = path.join(apercuDir, "rendus");
+  const outDir = path.join(apercuDir, "photos");
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
 
   const browser = await chromium.launch();
-  const pageObj = await browser.newPage({ viewport: { width: 860, height: 900 }, deviceScaleFactor: 2 });
-  await pageObj.goto(`file://${htmlPath}`);
-  await pageObj.evaluate(() => document.fonts.ready);
 
-  await (await pageObj.$("#planche-emojis")).screenshot({ path: path.join(outDir, "00-emojis.png") });
+  // Planche d'emojis, prise dans la page d'aperçu.
+  const apercu = await browser.newPage({ viewport: { width: 860, height: 900 }, deviceScaleFactor: 2 });
+  await apercu.goto(`file://${htmlPath}`);
+  await apercu.evaluate(() => document.fonts.ready);
+  await (await apercu.$("#planche-emojis")).screenshot({ path: path.join(outDir, "00-emojis.png") });
+
+  // Une photo par commande.
+  const photos = await browser.newPage({ viewport: { width: 3100, height: 1200 }, deviceScaleFactor: 2 });
+  await photos.goto(`file://${photosPath}`);
+  await photos.evaluate(() => document.fonts.ready);
   let i = 0;
-  for (const r of results) {
+  let written = 1;
+  for (const cmd of COMMANDS) {
+    if (!results.some((r) => r.scenario.command === cmd.id)) continue;
     i++;
-    const el = await pageObj.$(`#sc-${r.scenario.id}`);
-    await el.screenshot({ path: path.join(outDir, `${String(i).padStart(2, "0")}-${r.scenario.id}.png`) });
+    const shots = await layoutPhoto(photos, `ph-${cmd.id}`);
+    for (const [k, shot] of shots.entries()) {
+      const file = `${String(i).padStart(2, "0")}-${cmd.id}${shots.length > 1 ? `-${k + 1}` : ""}.png`;
+      await (await photos.$(`#${shot.id}`)).screenshot({ path: path.join(outDir, file) });
+      console.log(`  ${file.padEnd(24)} ${shot.columns} colonne(s), ${shot.width}×${shot.height}`);
+      written++;
+    }
   }
   await browser.close();
-  console.log(`${results.length + 1} images écrites dans ${outDir}`);
+  console.log(`${written} images écrites dans ${outDir}`);
 
   // Compression (python3 + Pillow), facultative.
   const { spawnSync } = require("child_process");

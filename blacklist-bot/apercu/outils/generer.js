@@ -7,8 +7,8 @@
 //   2. joue chaque scénario (outils/scenarios.js) avec le simulateur ;
 //   3. vérifie que « nouveau » FAIT exactement la même chose que
 //      « origine » (données, bans, events, boutons, pings, logs) ;
-//   4. écrit apercu/apercu.html + une image PNG par scénario dans
-//      apercu/rendus/ (si --sans-images n'est pas passé).
+//   4. écrit apercu/apercu.html, et une photo PNG par commande (tous ses
+//      cas) dans apercu/photos/ (si --sans-images n'est pas passé).
 //
 // Usage : node generer.js [--sans-images]
 // Dépendances : discord.js (même version que le bot) et playwright, via
@@ -99,7 +99,7 @@ async function main() {
   console.log(`\nFonctionnement identique à l'original : ${same}/${compared.length} scénarios.`);
 
   const { render } = require("./rendu");
-  await render({ results, apercuDir: APERCU, withImages });
+  await render({ results, apercuDir: APERCU, workDir: WORK, withImages });
 }
 
 main().catch((err) => {
