@@ -34,6 +34,21 @@ puis ton application, puis Emojis). Il ne le fait qu'une fois, et ils marchent e
 serveurs. Si un emoji ne peut pas être importé, le bot fonctionne pareil, simplement sans cette icône.
 Dans `.env`, `EMOJI_LIST`, `EMOJI_OWNER` et `EMOJI_WHITELIST` ne servent plus. Elles peuvent rester.
 
+## Les photos de profil
+
+`blacklist-bot/photos-de-profil/` contient 3 photos de profil de 1024×1024 dans le style du bot :
+`gestion.png` (bouclier), `tools.png` (clé à molette) et `public.png` (silhouette). L'icône est
+tracée comme les emojis du bot, en blanc, au milieu d'un fond gris neutre `#232329` (le gris des
+barres de citation du bot, assombri). Ce fond se voit sur le thème noir de Discord comme sur le
+thème sombre ; `apercu.png` les montre en rond sur les deux.
+
+Pour les refaire, ou en ajouter une dans la liste `PHOTOS` en haut du script :
+
+```bash
+cd blacklist-bot/apercu/outils
+node photos-de-profil.js <chemin>/node_modules/lucide-static/icons ../../photos-de-profil
+```
+
 ## Ce que la refonte a changé
 
 **L'apparence.** Le bot reprend le style de Looks :
