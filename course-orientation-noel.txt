@@ -1,0 +1,118 @@
+==================================================
+   COURSE D'ORIENTATION DE NOËL - FICHE STAFF
+   (à garder pour toi, ne pas poster)
+==================================================
+
+PHRASE À RECONSTITUER
+---------------------
+LE PÈRE NOËL PASSE CE SOIR À GREENVILLE
+
+Réponse acceptée aussi : CE SOIR, LE PÈRE NOËL PASSE À GREENVILLE
+(ou préciser au départ que la phrase commence par "Le")
+
+Mots récoltés dans l'ordre des balises (dans le désordre) :
+NOËL - GREENVILLE - CE - PÈRE - À - LE - SOIR - PASSE
+
+
+==================================================
+   LES 8 BALISES
+==================================================
+
+--- BALISE 1 --- Niveau : FACILE
+Lieu    : Greenville School
+Énigme  : « Ce matin, élèves et profs y fêtaient Noël. Rends-toi là où la cloche sonne. »
+Mot     : NOËL
+
+--- BALISE 2 --- Niveau : FACILE
+Lieu    : Caserne des pompiers
+Énigme  : « Mes camions sont rouges comme le manteau du Père Noël, mais moi, j'éteins les feux de cheminée. »
+Mot     : GREENVILLE
+
+--- BALISE 3 --- Niveau : MOYEN
+Lieu    : Commissariat
+Énigme  : « Le Père Noël a sa liste des vilains, moi j'ai des cellules pour eux. Uniformes et gyrophares t'y attendent. »
+Mot     : CE
+
+--- BALISE 4 --- Niveau : MOYEN
+Lieu    : Burger Haus
+Énigme  : « Mon nom est moitié anglais, moitié allemand, et chez moi tout se mange entre deux pains. »
+Mot     : PÈRE
+
+--- BALISE 5 --- Niveau : DIFFICILE
+Lieu    : Concessionnaire
+Énigme  : « Les rennes sont fatigués : le Père Noël cherche des chevaux… sous un capot. Ici, ils sont neufs et attendent leur propriétaire. »
+Mot     : À
+Coup de pouce : « Les chevaux, c'est la puissance d'un moteur. »
+
+--- BALISE 6 --- Niveau : DIFFICILE
+Lieu    : Station-service
+Énigme  : « Je nourris des chevaux sans jamais leur donner de foin. Les traîneaux modernes s'arrêtent chez moi avant la grande tournée. »
+Mot     : LE
+Coup de pouce : « Les chevaux d'une voiture boivent de l'essence. »
+
+--- BALISE 7 --- Niveau : TRÈS DIFFICILE
+Lieu    : Parking en hauteur de Horton
+Énigme  : « Je ne suis ni à Greenville, ni à Brookmere. Les voitures y dorment, mais plus près du ciel que partout ailleurs. »
+Mot     : SOIR
+Coup de pouce : « Il ne reste qu'une ville… et cherche le parking le plus haut. »
+
+--- BALISE 8 --- Niveau : TRÈS DIFFICILE
+Lieu    : Cinéma en plein air
+Énigme  : « Mon premier est la 7e note de la gamme. Mon second vient de voir le jour. Mon troisième est le contraire de vide. Mon quatrième, tu le respires. Mon tout est ta dernière balise. »
+          (Si + né + plein + air = cinéma en plein air)
+Mot     : PASSE
+Coup de pouce : « Si + né + plein + air. »
+
+
+==================================================
+   DÉROULÉ
+==================================================
+
+1. Au départ, poster l'énigme 1 dans le salon de l'event.
+2. Le joueur arrive à une balise et te ping.
+3. Tu le rejoins en vocal, il partage son écran : tu vérifies qu'il est
+   bien au bon endroit.
+4. Tu lui donnes À L'ORAL le mot de la balise + l'énigme suivante.
+5. Il quitte le vocal et part chercher la balise suivante.
+6. À la balise 8, il reçoit le dernier mot.
+   Le premier qui te donne la phrase complète dans le bon ordre GAGNE.
+
+
+==================================================
+   ANTI-TRICHE
+==================================================
+
+- Mots et énigmes donnés uniquement à l'oral, jamais par écrit.
+- Interdit de partager les mots ou les énigmes avec les autres joueurs.
+- Coup de pouce seulement si le joueur bloque plus de 10 minutes
+  (option : 1 coup de pouce = pénalité pour départager).
+- Beaucoup de joueurs ? Faire des équipes de 2-3 ou ajouter un 2e staff
+  qui valide les balises.
+
+
+==================================================
+   SUIVI DES JOUEURS
+==================================================
+
+Pseudo               | B1 | B2 | B3 | B4 | B5 | B6 | B7 | B8 | Phrase
+---------------------|----|----|----|----|----|----|----|----|-------
+                     |    |    |    |    |    |    |    |    |
+                     |    |    |    |    |    |    |    |    |
+                     |    |    |    |    |    |    |    |    |
+                     |    |    |    |    |    |    |    |    |
+                     |    |    |    |    |    |    |    |    |
+                     |    |    |    |    |    |    |    |    |
+                     |    |    |    |    |    |    |    |    |
+                     |    |    |    |    |    |    |    |    |
+
+(mettre un X dans la case quand la balise est validée)
+
+
+==================================================
+   À VÉRIFIER AVANT L'EVENT
+==================================================
+
+[ ] Faire le tour des 8 lieux pour vérifier qu'ils existent bien
+[ ] S'il y a plusieurs commissariats / casernes, préciser lequel
+    dans l'énigme ou changer la balise
+[ ] Préparer le salon de l'event pour les pings
